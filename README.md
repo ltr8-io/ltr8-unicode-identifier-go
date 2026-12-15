@@ -11,7 +11,7 @@ hub is [ltr8-io/ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode
 documentation of the ltr8 libraries is published at https://ltr8.io. Nothing is released.
 
 ```go
-import identifier "github.com/ltr8-io/ltr8-unicode-identifier-go"
+import identifier "ltr8.io/unicode-identifier"
 ```
 
 ## Use

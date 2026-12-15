@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	identifier "github.com/ltr8-io/ltr8-unicode-identifier-go"
+	identifier "ltr8.io/unicode-identifier"
 )
 
 // plantedHub makes a copy of the hub's cases, edits it, and judges it as the suite is judged: by

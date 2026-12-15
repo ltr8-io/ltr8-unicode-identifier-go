@@ -9,7 +9,7 @@ import (
 	"testing"
 	"unicode"
 
-	identifier "github.com/ltr8-io/ltr8-unicode-identifier-go"
+	identifier "ltr8.io/unicode-identifier"
 )
 
 // This file reads the Unicode data files of the hub's ucd/ a second time, in its own words and not

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	identifier "github.com/ltr8-io/ltr8-unicode-identifier-go"
+	identifier "ltr8.io/unicode-identifier"
 )
 
 // A parser reads a text to the identifier it is, in the profile's form, and refuses one that is

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	identifier "github.com/ltr8-io/ltr8-unicode-identifier-go"
 	"golang.org/x/text/unicode/norm"
+	identifier "ltr8.io/unicode-identifier"
 )
 
 // A costCase is a question asked of the text that should cost it the most, with the check of its

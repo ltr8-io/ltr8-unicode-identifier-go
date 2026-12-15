@@ -185,7 +185,7 @@ func TestTheOnlyDependencyIsNormalization(t *testing.T) {
 		for _, spec := range file.Imports {
 			path, _ := strconv.Unquote(spec.Path.Value)
 			first, _, _ := strings.Cut(path, "/")
-			if strings.Contains(first, ".") && path != "github.com/ltr8-io/ltr8-unicode-identifier-go" &&
+			if strings.Contains(first, ".") && path != "ltr8.io/unicode-identifier" &&
 				path != "golang.org/x/text/unicode/norm" {
 				t.Errorf("%s imports %s", name, path)
 			}
