@@ -1,2 +1,14 @@
-ltr8-unicode-identifier
+ltr8-unicode-identifier-go
 Copyright (c) 2026, Litterat Pty Ltd.
+
+The tables of tables_bidi.go, tables_confusables.go, tables_fold.go, tables_joining.go,
+tables_scripts.go, tables_status.go, tables_vowels.go and tables_xid.go are derived from data files
+of the Unicode Character Database and of Unicode Technical Standard #39, which carry these terms:
+
+Copyright (c) 1991-2026 Unicode, Inc.
+
+The data files are published under the Unicode License V3 (https://www.unicode.org/license.txt).
+Its copyright and permission notice accompanies every copy of this library as LICENSE-unicode.txt.
+
+The library depends on golang.org/x/text, for the normalization forms, which is published under a
+BSD-style licence (https://github.com/golang/text/blob/master/LICENSE).
