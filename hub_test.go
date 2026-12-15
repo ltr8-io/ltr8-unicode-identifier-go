@@ -536,8 +536,11 @@ func judge(c suiteCase, p identifier.Parser) error {
 	if !ok || !errors.As(err, &pe) || got != "" || valid || pe.Rule != rule || pe.Index != c.index {
 		return fmt.Errorf("Parse(%q) = %q, %v, Valid %v, want %s at %d", c.text, got, err, valid, c.reason, c.index)
 	}
-	if c.refusedValue == nil && pe.HasValue || c.refusedValue != nil && (!pe.HasValue || pe.Value != *c.refusedValue) {
-		return fmt.Errorf("the refusal of %q has the value %q, %v, want %v", c.text, pe.Value, pe.HasValue, c.refusedValue)
+	// The case states the text that the index points into where the form changed it. The refusal
+	// holds none of it: it says so, and the form makes the text.
+	if made := p.Profile().Normalization().Apply(c.text); pe.InForm != (c.refusedValue != nil) ||
+		c.refusedValue != nil && made != *c.refusedValue {
+		return fmt.Errorf("the refusal of %q is in the form %v, and the form makes %q, want %v", c.text, pe.InForm, made, c.refusedValue)
 	}
 	return nil
 }

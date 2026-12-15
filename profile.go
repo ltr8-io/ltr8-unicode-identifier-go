@@ -351,7 +351,7 @@ func (p Profile) IdentifierEnd(text string, from int) int {
 			end = at
 			continue
 		}
-		if !p.IsMedial(r) || at+size >= len(text) {
+		if !p.IsMedial(r) {
 			break
 		}
 		next, n := utf8.DecodeRuneInString(text[at+size:])

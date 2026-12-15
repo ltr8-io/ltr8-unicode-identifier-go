@@ -49,27 +49,29 @@ func ParseVersion(text string) (Version, error) {
 
 // Unicode is the way in to what the tables of one version of Unicode answer: Identifier_Status,
 // Script_Extensions, the confusables, and the rules of a skeleton and a restriction level. A
-// *Unicode is of one version for good, and the one value of a version is shared: two of the same
-// version are ==. Its methods may be called from any number of goroutines.
+// Unicode is a small value. Of, Latest and Runtime each give a pointer to a copy of their own, so
+// that no value is shared between callers and one that is decoded into changes nobody else's: two
+// of the same version are equal as values (*a == *b) and not as pointers. The zero Unicode is the
+// Unicode of 15.0, the oldest. Its methods may be called from any number of goroutines.
 //
 // A nil *Unicode panics where it is used, as the standard library's types do.
 type Unicode struct {
 	version Version
 }
 
-var unicodes = [...]Unicode{{V15_0}, {V15_1}, {V16_0}, {V17_0}, {V18_0}}
+const carried = int(V18_0) + 1
 
 // Of is the Unicode of a version, whatever version the Go that runs the program carries. It panics
 // for a value that is no version.
 func Of(version Version) *Unicode {
-	if int(version) >= len(unicodes) {
+	if int(version) >= carried {
 		panic("identifier: " + version.String() + " is no version of Unicode that is carried")
 	}
-	return &unicodes[version]
+	return &Unicode{version}
 }
 
 // Latest is the Unicode of the newest version carried, 18.0.
-func Latest() *Unicode { return &unicodes[len(unicodes)-1] }
+func Latest() *Unicode { return &Unicode{V18_0} }
 
 // Runtime is the Unicode of the version that the Go running the program carries (unicode.Version):
 // the newest version carried that is not newer, or the oldest carried where there is none. It

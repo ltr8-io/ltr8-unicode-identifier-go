@@ -92,7 +92,7 @@ type reading struct {
 	limit      int
 	rule       Rule
 	index      int
-	hasValue   bool
+	inForm     bool
 }
 
 // read judges a text in the order of docs/parser.md of the hub: its length against MinLength, then
@@ -114,14 +114,10 @@ func (p Parser) read(text string) reading {
 	}
 	value := p.profile.norm.Apply(text)
 	if value == "" {
-		return reading{refused: true, rule: RuleEmpty, hasValue: value != text, value: value}
+		return reading{refused: true, rule: RuleEmpty, inForm: value != text}
 	}
 	if v, bad := p.profile.judge(value); bad {
-		r := reading{refused: true, rule: v.Rule, index: v.Index}
-		if value != text {
-			r.value, r.hasValue = value, true
-		}
-		return r
+		return reading{refused: true, rule: v.Rule, index: v.Index, inForm: value != text}
 	}
 	return reading{value: value}
 }
@@ -158,7 +154,7 @@ func (p Parser) Parse(text string) (string, error) {
 	case r.length:
 		return "", &ConstraintError{Constraint: r.constraint, Limit: r.limit}
 	}
-	return "", &ParseError{Rule: r.rule, Index: r.index, Value: r.value, HasValue: r.hasValue}
+	return "", &ParseError{Rule: r.rule, Index: r.index, InForm: r.inForm}
 }
 
 // Valid reports whether Parse of text answers no error. It allocates nothing for a text that the

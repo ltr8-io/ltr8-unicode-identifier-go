@@ -49,16 +49,16 @@ func (v *Version) UnmarshalText(text []byte) error {
 }
 
 // MarshalText is the version of u, "16.0".
-func (u *Unicode) MarshalText() ([]byte, error) { return u.version.MarshalText() }
+func (u Unicode) MarshalText() ([]byte, error) { return u.version.MarshalText() }
 
-// UnmarshalText makes u the Unicode of the version in the text. It is no way to make a Unicode: Of
-// is.
+// UnmarshalText makes u the Unicode of the version in the text. The Unicode that Of, Latest and
+// Runtime give is the caller's own copy, so that decoding into it changes no other.
 func (u *Unicode) UnmarshalText(text []byte) error {
 	var v Version
 	if err := v.UnmarshalText(text); err != nil {
 		return err
 	}
-	*u = *Of(v)
+	u.version = v
 	return nil
 }
 

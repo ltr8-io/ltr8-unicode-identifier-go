@@ -99,11 +99,9 @@ func TestARefusalIsOneAllocation(t *testing.T) {
 	if got := allocs(func() { _, sinkError = parser.Parse(text) }); got > 6 {
 		t.Errorf("a refusal of a text that the form changed: %.1f", got)
 	}
-	// The value held is exactly the value's size.
 	_, err := parser.Parse(text)
-	pe := err.(*identifier.ParseError)
-	if !pe.HasValue || len(pe.Value) != 50*2+1 {
-		t.Errorf("the value is %d bytes", len(pe.Value))
+	if pe := err.(*identifier.ParseError); !pe.InForm || pe.Index != 50*2 {
+		t.Errorf("%+v", pe)
 	}
 }
 

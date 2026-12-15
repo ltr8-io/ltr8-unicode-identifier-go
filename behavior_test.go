@@ -286,11 +286,14 @@ func TestARefusalHoldsNoCharacterOfTheText(t *testing.T) {
 			t.Errorf("Parse(%.12q) = %v, want %q", text, err, message)
 		}
 	}
-	// The value is held in a field and in no message.
+	// The text is held in no field and in no message, however the error is printed or encoded.
 	_, err = p.Parse("e\u0301" + secret + "-")
 	var pe *identifier.ParseError
-	if !errors.As(err, &pe) || !pe.HasValue || !strings.Contains(pe.Value, secret) || pe.Index != len("\u00e9"+secret) {
+	if !errors.As(err, &pe) || !pe.InForm || pe.Index != len("\u00e9"+secret) {
 		t.Errorf("%+v", pe)
+	}
+	if encoded, err := json.Marshal(pe); err != nil || strings.Contains(string(encoded), secret) {
+		t.Errorf("json.Marshal = %s, %v", encoded, err)
 	}
 	if got := err.Error(); got != "identifier: the medial character ends the text at byte 10 of the text in the profile's form" {
 		t.Error(got)
@@ -337,14 +340,16 @@ func TestTextForms(t *testing.T) {
 	if _, err := json.Marshal(identifier.Version(9)); err == nil {
 		t.Error("a version that is none is written")
 	}
+	// A value with no exported field has a text form that is an error, so that nothing is written
+	// as {}, by value or by pointer, and nothing is read.
 	for name, v := range map[string]any{"profile": identifier.Profile{}, "parser": identifier.Parser{}, "scope": &identifier.ConfusableScope{}} {
-		if data, err := json.Marshal(v); err == nil {
-			t.Errorf("%s is written as %s", name, data)
+		if data, err := json.Marshal(v); !errors.Is(err, identifier.ErrNoText) {
+			t.Errorf("%s is written as %s, %v", name, data, err)
 		}
-		if err := json.Unmarshal([]byte(`"x"`), &v); err == nil && name != "x" {
-			// v is an interface that holds a value, and decoding into it replaces it: the pointer
-			// is the test.
-			_ = v
+	}
+	for name, v := range map[string]any{"profile": &identifier.Profile{}, "parser": &identifier.Parser{}, "scope": &identifier.ConfusableScope{}} {
+		if err := json.Unmarshal([]byte(`"x"`), v); !errors.Is(err, identifier.ErrNoText) {
+			t.Errorf("%s is read: %v", name, err)
 		}
 	}
 	var p identifier.Profile
@@ -358,6 +363,45 @@ func TestTextForms(t *testing.T) {
 	}
 	if data, err := json.Marshal(identifier.Of(identifier.V15_1)); err != nil || string(data) != `"15.1"` {
 		t.Errorf("%s %v", data, err)
+	}
+	// A Unicode held by value is written as a version too, and not as {}.
+	if data, err := json.Marshal(struct{ U identifier.Unicode }{*identifier.Of(identifier.V16_0)}); err != nil || string(data) != `{"U":"16.0"}` {
+		t.Errorf("%s %v", data, err)
+	}
+}
+
+// What Latest, Of and Runtime give is the caller's own: decoding into a field that holds one
+// changes no other, and the race detector sees no write to what another goroutine reads.
+func TestDecodingIntoAUnicodeChangesNoOther(t *testing.T) {
+	field := struct{ U *identifier.Unicode }{identifier.Latest()}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 1000 {
+			if identifier.Latest().Version() != identifier.V18_0 || identifier.Of(identifier.V17_0).Version() != identifier.V17_0 {
+				t.Error("a Unicode was changed from outside")
+				return
+			}
+		}
+	}()
+	for range 1000 {
+		must(t, json.Unmarshal([]byte(`{"U":"15.0"}`), &field))
+		must(t, json.Unmarshal([]byte(`{"U":"15.0"}`), &field))
+		field.U = identifier.Latest()
+	}
+	<-done
+	must(t, json.Unmarshal([]byte(`{"U":"15.0"}`), &field))
+	if field.U.Version() != identifier.V15_0 || identifier.Latest().Version() != identifier.V18_0 || identifier.Runtime().Version() != identifier.HostVersion() {
+		t.Errorf("the field is %v, Latest %v", field.U.Version(), identifier.Latest().Version())
+	}
+	own := identifier.Latest()
+	scope := own.NewConfusableScope()
+	must(t, json.Unmarshal([]byte(`"15.0"`), own))
+	scope.Add("p")
+	// U+00FE is confusable with p from 16.0 and not in 15.0: the scope keeps the version it was
+	// made of.
+	if _, collides := scope.Add("\u00fe"); !collides {
+		t.Error("a scope followed the Unicode that it was made of")
 	}
 }
 
@@ -382,7 +426,7 @@ func TestParse(t *testing.T) {
 	// An index in a refusal is of the value where there is one.
 	_, err := p.Parse("e\u0301\u2603")
 	var pe *identifier.ParseError
-	if !errors.As(err, &pe) || pe.Rule != identifier.RuleNotIdentifierCharacter || pe.Index != 2 || pe.Value != "\u00e9\u2603" {
+	if !errors.As(err, &pe) || pe.Rule != identifier.RuleNotIdentifierCharacter || pe.Index != 2 || !pe.InForm {
 		t.Errorf("%+v", pe)
 	}
 	// A text that is no UTF-8 is refused before it is made into a form, at its first byte.
@@ -390,7 +434,7 @@ func TestParse(t *testing.T) {
 		"a\xed\xa0\x80b": {int(identifier.RuleNotIdentifierCharacter), 1}, "\xed\xa0\x80": {int(identifier.RuleNotStartCharacter), 0},
 		"e\u0301\xff": {int(identifier.RuleNotIdentifierCharacter), 3}} {
 		_, err := p.Parse(text)
-		if !errors.As(err, &pe) || int(pe.Rule) != want[0] || pe.Index != want[1] || pe.HasValue {
+		if !errors.As(err, &pe) || int(pe.Rule) != want[0] || pe.Index != want[1] || pe.InForm {
 			t.Errorf("Parse(%q) = %+v", text, err)
 		}
 	}
@@ -517,9 +561,9 @@ func TestRestrictionLevelsAndScriptsOfKnownTexts(t *testing.T) {
 func TestTheZeroValuesAnswerAsTheHostDoes(t *testing.T) {
 	var scope identifier.ConfusableScope
 	scope.Add("p")
-	_, collides := scope.Add("þ")
+	_, collides := scope.Add("\u00fe")
 	u := identifier.Runtime()
-	if want := u.Skeleton("p") == u.Skeleton("þ"); collides != want {
+	if want := u.Skeleton("p") == u.Skeleton("\u00fe"); collides != want {
 		t.Errorf("a zero scope on a host of %v: collision %v, want %v", u.Version(), collides, want)
 	}
 	zero, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MaxLength: identifier.DefaultMaxLength})

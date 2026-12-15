@@ -150,21 +150,31 @@ Each is easy to break silently; the test that holds it is named.
   (`TestIdentifierStatusAgainstTheFiles`), `Script_Extensions` of every version
   (`TestScriptExtensionsAgainstTheFiles`), the skeleton of every code point of every version
   (`TestSkeletonAgainstTheFiles`) and `NFKC_CF` (`TestNFKCCasefoldAgainstTheFile`). Each is run
-  on a Go of 15.0 and one of 17.0, and a code point the Go does not assign has the property's
-  default (`TestVersionDirectoriesExist`).
+  on a Go of 15.0 and one of 17.0, from the data of the version that each has
+  (`TestVersionDirectoriesExist` holds that the hub has a directory for every version carried).
+- **A code point the Go does not assign has none of the Go's properties**: it is no identifier
+  character, has no joining type, is no virama, is of the script Unknown, is not allowed by the
+  Unicode of the host, is folded to itself, and is no dependent vowel for the joiner context B, over
+  every code point that 18.0 assigns and the Go does not
+  (`TestACodePointTheHostDoesNotAssignHasNoProperty`).
 - **The tables are what the generator writes**, from the data and from nothing else, in the same
   bytes each time, and a change to one line of a data file changes a table
   (`TestTheTablesAreWhatTheGeneratorWrites`, `TestAChangeToTheDataFailsTheCheck`).
 - **The forms are UAX #15's for a run of marks of any length.** `norm` cuts a run after 30 with
   U+034F, so the library asks it first and answers with its own algorithm where the answer holds
-  more of U+034F than the text did. The four forms are held to Unicode's `NormalizationTest.txt`
-  of the Go's version (`TestTheFormsAgainstNormalizationTest`), the own algorithm to the same file
-  and to `norm` on random short texts (`TestOwnFormAgainstNormalizationTest`,
-  `TestOwnFormAgainstNormOnRandomTexts`), a run of 1 to 1,000 marks is put in order and composed
-  as the standard says (`TestALongRunOfMarksIsUAX15`), and a U+034F that the text has is kept
-  (`TestACombiningGraphemeJoinerIsKept`). `NFKC_CASEFOLD` is made from a generated table, not from
-  `golang.org/x/text/cases`, whose fold of the Cherokee is the lower case where Unicode's is the
-  upper (`TestCherokeeIsFoldedToUpperCase`).
+  more of U+034F than the text did. The four forms are held to Unicode's `NormalizationTest.txt` of
+  the Go's version (`TestTheFormsAgainstNormalizationTest`), the own algorithm to the same file and
+  to `norm` on random short texts (`TestOwnFormAgainstNormalizationTest`,
+  `TestOwnFormAgainstNormOnRandomTexts`), a run of 1 to 1,000 marks is put in order and composed as
+  the standard says (`TestALongRunOfMarksIsUAX15`), and a U+034F that the text has is kept
+  (`TestACombiningGraphemeJoinerIsKept`). A run of marks is not the only one that `norm` cuts: a run
+  of characters of class 0 that compose backward (U+16127, a Hangul vowel or U+0B3E) is cut at 30
+  too, and so the own algorithm is the answer for those as well. It takes the pairs that compose
+  from a table read from `norm` once, which is held to `norm` for every pair that can compose
+  (`TestTheCompositionsAreWhatNormMakes`), and no byte of no UTF-8 is composed across
+  (`TestOwnFormComposesNothingAcrossABadByte`). `NFKC_CASEFOLD` is made from a generated table, not
+  from `golang.org/x/text/cases`, whose fold of the Cherokee is the lower case where Unicode's is
+  the upper (`TestCherokeeIsFoldedToUpperCase`).
 - **The levels and scripts of UTS #39 are held on a text of each**: the covering scripts of Han,
   Latin and Armenian included (`TestRestrictionLevelsAndScriptsOfKnownTexts`).
 - **The zero values answer as the host does**: a scope that was never made is of the host's Unicode,
@@ -183,9 +193,12 @@ Each is easy to break silently; the test that holds it is named.
 - **A text that the length refuses is read by no byte**: the memory behind it faults, and the
   read of one that is refused at its place reads no further than the place
   (`TestNoTextThatTheLengthRefusesIsRead`, `TestAQuestionReadsOnlyWhatItNeeds`).
-- **A refusal holds no character of the text.** Its message is compared whole, and neither `%v`,
-  `%+v` nor `%#v` of an error or a violation prints one; the text that the form made is in the field
-  `Value` and nowhere else (`TestARefusalHoldsNoCharacterOfTheText`).
+- **A refusal holds no character of the text.** A `ParseError` is a rule, an index and whether the
+  index is into the text in the profile's form (`InForm`), and no text: its message is compared
+  whole, and neither `%v`, `%+v`, `%#v` nor `json.Marshal` of an error prints a character of the
+  text (`TestARefusalHoldsNoCharacterOfTheText`). A `Violation`, which a question answers, holds the
+  code point it found and prints none. Whether a refusal may hold the value is the owner's to
+  decide, and the family rule holds until he does.
 - **`Adds` answers the medial characters too**, and a profile's sets are canonical: two profiles of
   the same sets are `==` whatever order and repeats they were declared with, and the zero profile
   is the plain one (`TestAddsHoldsTheMedialCharacters`, `TestProfilesOfTheSameSetsAreEqual`).
@@ -194,20 +207,44 @@ Each is easy to break silently; the test that holds it is named.
   (`TestAProfileAnswersForEachSetItHolds`).
   A character that the profile adds is no restricted character
   (`TestARestrictedCharacterIsOneNeitherTheFileNorTheProfileAdmits`).
+- **A joiner has its contexts exactly**: A1 takes Transparent marks on both sides of the joiner
+  (`TestAJoinerStandsBetweenTransparentMarksOfBothSides`).
+- **The levels and combinations are held at their edges**: U+0080 is no ASCII, an empty combination
+  covers no text, ASCII_ONLY admits no combination, UNRESTRICTED admits a restricted character, a
+  joiner is no restricted character (`TestAdmissionByLevelAndCombination`), and Han and Latin are
+  one script from 18.0 alone (`TestHanAndLatinAreOneScriptFrom18`).
+- **A scope's collision holds no more than its names**
+  (`TestACollisionHoldsNoMoreThanItsNames`). A violation of a medial character at the end names it
+  (`TestAMedialAtTheEndIsNamed`). A byte that is no UTF-8 is no character of a profile that adds
+  U+FFFD (`TestAByteOfNoUTF8IsNoCharacterOfAProfileThatAddsU_FFFD`). The message of a length says
+  what it counts (`TestTheMessageOfALengthSaysWhatItCounts`).
 - **A scope never reports a name as a look-alike of itself**, keeps the first name of a skeleton
   and as many names as there are skeletons (`TestALookAlikeIsAnotherName`). A version is read from
   its whole text: `"16"` is no version (`TestAVersionIsReadFromItsWholeText`).
-- **Every named value has a text form, and a struct with no exported field has one that is an
-  error or its version**, so that `encoding/json` never writes `{}`; `UnmarshalText` reads no more
-  than the default length (`TestTextForms`).
+- **Every named value has a text form**, written and read back as itself for each of its values and
+  for none past the last (`TestTextForms`, `TestEveryNamedValueIsReadBackAsItself`). A struct with
+  no exported field has one that is an error, so that `encoding/json` never writes `{}`
+  (`TestTextForms`), and a `Unicode`, held by value or by pointer, is written as its version.
+  `UnmarshalText` refuses a text over the default length; for the named values that changes no
+  answer, since no name is as long, and it is held by `TestJSONV2` on Go 1.27 and later for a text
+  of 300 bytes. `encoding/json/v2` is held on Go 1.27 and later: null, text that is no UTF-8 and
+  the error inside a `*json.SemanticError` (`TestJSONV2`).
+- **A Unicode is its caller's own.** `Of`, `Latest` and `Runtime` give a pointer to a new copy, so
+  that decoding into a field that holds one changes no other, and a scope keeps the version it was
+  made of. The zero `Unicode` is the Unicode of 15.0, and the zero `ConfusableScope` is of the
+  host's (`TestDecodingIntoAUnicodeChangesNoOther`, run with `-race`).
 - **A question allocates nothing where it can**: a read, a refusal and a judgement of a text in its
   form allocate none, a refusal is one allocation, and a text that is kept holds no more than its
   size (`TestAReadOfATextInItsFormAllocatesNothing`, `TestARefusalIsOneAllocation`,
   `TestATextThatIsKeptHoldsNoMoreThanItsSize`).
 - **No question costs more than its text**: each is asked of the text that should cost it the most,
-  at two sizes, and takes time in line with the length and memory that is a multiple of its bytes
-  (`TestNoQuestionCostsMoreThanItsText`). `BenchmarkDearest`, `BenchmarkParse` and
-  `BenchmarkProperties` time them for the README.
+  at two sizes, and allocates bytes that are a multiple of the text's, and a number of allocations
+  that is in line with its length (`TestNoQuestionCostsMoreThanItsText`). The texts include the runs
+  that `norm` cuts: marks, U+0F81, U+16127, Hangul vowels and U+0B3E, under each form. No test reads
+  a clock: `BenchmarkDearest`, `BenchmarkParse` and `BenchmarkProperties` time them for the README.
+  The run that `norm` cuts is searched for: every character of class 0 that composes backward and
+  U+0F81, after four kinds of starter, under each form
+  (`TestNoRunThatNormCutsCostsMoreThanItsText`).
 - **A code point that is out of range answers false or Unknown and never panics**, and an index that
   is outside a text panics (`TestOutOfRange`).
 - **Every read agrees with the others for any bytes and any options**: a parse and a `Valid`, a

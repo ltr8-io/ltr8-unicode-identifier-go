@@ -47,9 +47,10 @@ fetch_pinned() {
     git -C "$path" sparse-checkout set --no-cone "$@"
   fi
 
-  local head
+  local head wanted
   head="$(git -C "$path" rev-parse --verify --quiet HEAD || true)"
-  if [ -n "$head" ] && [ "$head" = "$(git -C "$path" rev-parse --verify --quiet "$ref^{commit}" || true)" ]; then
+  wanted="$(git -C "$path" rev-parse --verify --quiet "$ref^{commit}" || true)"
+  if [ -n "$head" ] && [ "$head" = "$wanted" ]; then
     echo "==> $dir already at $ref"
     return
   fi

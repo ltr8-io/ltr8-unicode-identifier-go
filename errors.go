@@ -112,25 +112,22 @@ func (c Constraint) String() string {
 // A ParseError is the refusal of a text that is no identifier of the parser's profile. It is what
 // Parse answers, as the *ParseError itself and never wrapped, and errors.As finds it.
 //
-// Index counts bytes of the text, or of Value where HasValue says there is one: normalizing can
-// move a character, so a refusal of a text that the form changed carries what the form made of it,
-// and the index is into that. The character refused is at the index of Value where there is a
-// value, and of the text otherwise. A byte that is part of no UTF-8 character is refused before
-// there is a value, and its index is in the text.
+// A ParseError holds the rule and the index and no character of the text: what a log of it writes
+// is never what a user typed, however it is printed, and encoding/json writes the same fields.
 //
-// Value is the text in the profile's form, up to 11 times the bytes of the text. The message holds
-// no character of the text, and neither does any %v, %+v or %#v of the error: only Value does, as a
-// field.
+// Index counts bytes of the text, or of the text in the profile's form where InForm says so:
+// normalizing can move a character, so where the form changed the text the index points into
+// profile.Normalization().Apply(text), which a caller who wants the character makes for itself. A
+// byte that is part of no UTF-8 character is refused before the form is applied, and its index is
+// in the text.
 type ParseError struct {
 	// Rule is one of the six that a parser gives.
 	Rule Rule
 	// Index is where the character refused starts, in bytes. It is 0 for an empty value.
 	Index int
-	// Value is what the profile's form made of the text, where HasValue.
-	Value string
-	// HasValue says that Value is what the form made of the text, and the index is into it. It is
+	// InForm says that Index is into the text in the profile's form, which is not the text. It is
 	// false where the text is in the form, and where it is refused before the form is applied.
-	HasValue bool
+	InForm bool
 }
 
 // Error is the rule, where, and nothing of the text.
@@ -154,13 +151,13 @@ func (e *ParseError) Error() string {
 		b.WriteString(e.Rule.String())
 	}
 	b.WriteString(" at byte " + itoa(e.Index))
-	if e.HasValue {
+	if e.InForm {
 		b.WriteString(" of the text in the profile's form")
 	}
 	return b.String()
 }
 
-// Format writes Error for every verb, so that no %+v or %#v prints Value.
+// Format writes Error for every verb, so that no %+v or %#v prints more than the message.
 func (e *ParseError) Format(f fmt.State, verb rune) { formatText(f, verb, e.Error()) }
 
 // A ConstraintError is the refusal of a text for its length, which the parser declines whatever the

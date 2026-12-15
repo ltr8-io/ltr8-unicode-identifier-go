@@ -91,7 +91,8 @@ type ConfusableScope struct {
 
 // NewConfusableScope makes an empty scope of u.
 func (u *Unicode) NewConfusableScope() *ConfusableScope {
-	return &ConfusableScope{unicode: u, kept: map[string]string{}}
+	own := *u
+	return &ConfusableScope{unicode: &own, kept: map[string]string{}}
 }
 
 func (s *ConfusableScope) skeleton(name string) string {

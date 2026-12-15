@@ -1,7 +1,9 @@
 package identifier
 
 import (
+	"sort"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -139,7 +141,6 @@ func ownForm(f norm.Form, text string) string {
 		decompose = norm.NFKD
 	}
 	items := make([]item, 0, len(text))
-	var scratch [64]byte
 	for i := 0; i < len(text); {
 		r, size := utf8.DecodeRuneInString(text[i:])
 		if isInvalidByte(r, size) {
@@ -147,12 +148,7 @@ func ownForm(f norm.Form, text string) string {
 			i++
 			continue
 		}
-		part := decompose.AppendString(scratch[:0], text[i:i+size])
-		for j := 0; j < len(part); {
-			c, n := utf8.DecodeRune(part[j:])
-			items = append(items, item{r: c, ccc: combiningClass(c)})
-			j += n
-		}
+		items = appendDecomposed(items, decompose, r, text[i:i+size])
 		i += size
 	}
 	sortRuns(items)
@@ -168,6 +164,34 @@ func ownForm(f norm.Form, text string) string {
 		}
 	}
 	return string(out)
+}
+
+// appendDecomposed adds the full decomposition of r by the form, which is held by the tables of
+// norm and is read from them with no call that makes a buffer, as Hangul is taken apart by UAX
+// #15's algorithm.
+func appendDecomposed(items []item, f norm.Form, r rune, char string) []item {
+	const (
+		sBase, lBase, vBase, tBase = 0xAC00, 0x1100, 0x1161, 0x11A7
+		vCount, tCount, sCount     = 21, 28, 19 * 21 * 28
+	)
+	if sBase <= r && r < sBase+sCount {
+		s := r - sBase
+		items = append(items, item{r: lBase + s/(vCount*tCount)}, item{r: vBase + s%(vCount*tCount)/tCount})
+		if t := s % tCount; t != 0 {
+			items = append(items, item{r: tBase + t})
+		}
+		return items
+	}
+	part := f.PropertiesString(char).Decomposition()
+	if part == nil {
+		return append(items, item{r: r, ccc: combiningClass(r)})
+	}
+	for j := 0; j < len(part); {
+		c, n := utf8.DecodeRune(part[j:])
+		items = append(items, item{r: c, ccc: combiningClass(c)})
+		j += n
+	}
+	return items
 }
 
 // sortRuns puts each run of items of a class other than 0 in the order of their classes, keeping
@@ -268,22 +292,93 @@ func composeItems(items []item) []item {
 }
 
 // composePair is the one character that norm.NFC makes of a starter and the character after it,
-// where it makes one.
+// where it makes one. It asks a table that is read from norm once, since one call of norm for each
+// pair of a run costs an allocation of the size of its buffer.
 func composePair(first, second rune) (rune, bool) {
-	var in [2 * utf8.UTFMax]byte
-	n := utf8.EncodeRune(in[:], second)
-	if norm.NFC.Properties(in[:n]).BoundaryBefore() {
-		return 0, false
-	}
-	m := utf8.EncodeRune(in[:], first)
-	n = utf8.EncodeRune(in[m:], second)
-	var buf [2 * utf8.UTFMax]byte
-	out := norm.NFC.Append(buf[:0], in[:m+n]...)
-	c, size := utf8.DecodeRune(out)
-	if size == len(out) && !isInvalidByte(c, size) {
+	if c, ok := composeHangul(first, second); ok {
 		return c, true
 	}
+	table := compositions()
+	key := uint64(first)<<32 | uint64(second)
+	lo, hi := 0, len(table)
+	for lo < hi {
+		mid := int(uint(lo+hi) >> 1)
+		if table[mid].key < key {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	if lo < len(table) && table[lo].key == key {
+		return table[lo].composite, true
+	}
 	return 0, false
+}
+
+// composeHangul is the algorithm of UAX #15, Section 3.12, for a leading consonant and a vowel and
+// for a syllable of two and a trailing consonant.
+func composeHangul(first, second rune) (rune, bool) {
+	const (
+		sBase, lBase, vBase, tBase = 0xAC00, 0x1100, 0x1161, 0x11A7
+		lCount, vCount, tCount     = 19, 21, 28
+		sCount                     = lCount * vCount * tCount
+	)
+	switch {
+	case lBase <= first && first < lBase+lCount && vBase <= second && second < vBase+vCount:
+		return sBase + ((first-lBase)*vCount+(second-vBase))*tCount, true
+	case sBase <= first && first < sBase+sCount && (first-sBase)%tCount == 0 && tBase < second && second < tBase+tCount:
+		return first + (second - tBase), true
+	}
+	return 0, false
+}
+
+// A composition is the character that two make together, under the key of the two.
+type composition struct {
+	key       uint64
+	composite rune
+}
+
+var (
+	compositionsOnce  sync.Once
+	compositionsTable []composition
+)
+
+// compositions is every pair of characters that norm.NFC makes one of, but for Hangul, sorted by
+// key. It is read from norm for each character that decomposes: the last character of the full
+// decomposition is the second of the pair, and what the rest composes to is the first. A pair is
+// kept where norm composes it to the character it came from, so that the table is what norm does
+// for the version of Unicode that norm carries, which the Go that builds the program chooses.
+func compositions() []composition {
+	compositionsOnce.Do(func() {
+		var table []composition
+		var in [utf8.UTFMax]byte
+		for c := rune(0xC0); c <= unicode.MaxRune; c++ {
+			if 0xD800 <= c && c <= 0xDFFF || 0xAC00 <= c && c <= 0xD7A3 {
+				continue
+			}
+			n := utf8.EncodeRune(in[:], c)
+			d := norm.NFD.Properties(in[:n]).Decomposition()
+			if _, size := utf8.DecodeRune(d); len(d) == 0 || size == len(d) {
+				continue
+			}
+			second, size := utf8.DecodeLastRune(d)
+			prefix := norm.NFC.Bytes(d[:len(d)-size])
+			first, firstSize := utf8.DecodeRune(prefix)
+			if firstSize != len(prefix) || isInvalidByte(first, firstSize) {
+				continue
+			}
+			var pair [2 * utf8.UTFMax]byte
+			m := utf8.EncodeRune(pair[:], first)
+			m += utf8.EncodeRune(pair[m:], second)
+			if got := norm.NFC.Bytes(pair[:m]); len(got) != n || string(got) != string(in[:n]) {
+				continue
+			}
+			table = append(table, composition{uint64(first)<<32 | uint64(second), c})
+		}
+		sort.Slice(table, func(i, j int) bool { return table[i].key < table[j].key })
+		compositionsTable = table
+	})
+	return compositionsTable
 }
 
 // nfkcCasefold is toNFKC_Casefold(NFD(text)).

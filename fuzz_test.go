@@ -74,10 +74,10 @@ func FuzzRead(f *testing.F) {
 			switch {
 			case errors.As(err, &pe):
 				subject := text
-				if pe.HasValue {
-					subject = pe.Value
-					if pe.Value != form.Apply(text) || pe.Value == text {
-						t.Fatalf("%q: the value %q is not what the form made of it", text, pe.Value)
+				if pe.InForm {
+					subject = form.Apply(text)
+					if subject == text {
+						t.Fatalf("%q: an index into the form that is the text", text)
 					}
 				}
 				if pe.Index < 0 || pe.Index > len(subject) || !utf8.ValidString(subject[:pe.Index]) {

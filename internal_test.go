@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -75,5 +76,80 @@ func TestOwnFormAgainstNormOnRandomTexts(t *testing.T) {
 				t.Fatalf("ownForm(%v, %+q) = %+q, norm gives %+q", form, text, got, want)
 			}
 		}
+	}
+}
+
+// oldPair is norm's own answer for a pair, which the table is read from and is held to.
+func oldPair(first, second rune) (rune, bool) {
+	var in [2 * utf8.UTFMax]byte
+	n := utf8.EncodeRune(in[:], second)
+	if norm.NFC.Properties(in[:n]).BoundaryBefore() {
+		return 0, false
+	}
+	m := utf8.EncodeRune(in[:], first)
+	n = utf8.EncodeRune(in[m:], second)
+	var buf [2 * utf8.UTFMax]byte
+	out := norm.NFC.Append(buf[:0], in[:m+n]...)
+	c, size := utf8.DecodeRune(out)
+	if size == len(out) && !isInvalidByte(c, size) {
+		return c, true
+	}
+	return 0, false
+}
+
+func TestTheCompositionsAreWhatNormMakes(t *testing.T) {
+	tab := compositions()
+	if len(tab) < 900 {
+		t.Fatalf("%d compositions", len(tab))
+	}
+	firsts := map[rune]bool{}
+	seconds := map[rune]bool{}
+	for _, c := range tab {
+		firsts[rune(c.key>>32)] = true
+		seconds[rune(c.key&0xffffffff)] = true
+	}
+	for r := rune(0x41); r < 0x30000; r += 61 {
+		firsts[r] = true
+	}
+	var in [4]byte
+	for r := rune(0x300); r < 0x30000; r++ {
+		n := utf8.EncodeRune(in[:], r)
+		if !norm.NFC.Properties(in[:n]).BoundaryBefore() && norm.NFD.IsNormal(in[:n]) {
+			seconds[r] = true
+		}
+	}
+	bad := 0
+	for f := range firsts {
+		if !norm.NFD.IsNormal(append([]byte(nil), string(f)...)) {
+			continue
+		}
+		for s := range seconds {
+			x, ok1 := oldPair(f, s)
+			y, ok2 := composePair(f, s)
+			if x != y || ok1 != ok2 {
+				bad++
+				if bad < 5 {
+					t.Logf("%U %U: %U %v / %U %v", f, s, x, ok1, y, ok2)
+				}
+			}
+		}
+	}
+	if bad > 0 {
+		t.Errorf("%d pairs differ", bad)
+	}
+}
+
+// A byte that is no UTF-8 ends what a character composes with, as norm has it, so that the
+// character before it and the mark after it stay apart.
+func TestOwnFormComposesNothingAcrossABadByte(t *testing.T) {
+	for _, text := range []string{"e\xff\u0301", "\xffe\u0301", "e\u0301\xff\u0301", "\u1100\xff\u1161", "e\xc3\u0301", "e\u0301\xed\xa0\x80\u0301"} {
+		for _, f := range []norm.Form{norm.NFC, norm.NFD, norm.NFKC, norm.NFKD} {
+			if got, want := ownForm(f, text), f.String(text); got != want {
+				t.Errorf("ownForm(%v, %q) = %q, norm makes %q", f, text, got, want)
+			}
+		}
+	}
+	if got := ownForm(norm.NFC, "e\xff\u0301"); got != "e\xff\u0301" {
+		t.Errorf("%q", got)
 	}
 }

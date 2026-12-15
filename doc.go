@@ -12,8 +12,9 @@
 // at most, and [Parser.Parse] answers the identifier a text is, in the profile's form, or refuses
 // it with a [*ParseError], which holds a rule and an index, or a [*ConstraintError].
 //
-// The text of a refusal holds no character of the text it refuses. The text in the profile's form,
-// which a refusal of a text that the form changed carries, is in the field Value and nowhere else.
+// A refusal holds no character of the text it refuses, in a message, a field or a printed or
+// encoded form. Where the form changed the text, the index of a refusal is into the text in the
+// form, and the refusal says so in its field InForm.
 //
 // # Texts and indexes
 //
