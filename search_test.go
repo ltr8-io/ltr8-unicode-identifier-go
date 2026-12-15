@@ -61,8 +61,8 @@ func searchedQuestions() []searched {
 }
 
 // What the README states of the dearest text of each question, in milliseconds a megabyte of
-// text, by the Go that measured it. The search fails where it finds one dearer by a third, since a clock moves. A time
-// is no part of any other test.
+// text, by the Go that measured it. The search fails where it finds one dearer by a third, since a
+// clock moves. A time is no part of any other test.
 var statedDearest = map[string]map[string]float64{
 	"go1.27": {
 		"Skeleton": 138, "RestrictionLevel": 65.5, "Scripts": 63, "RestrictedCharacter": 5.7,
