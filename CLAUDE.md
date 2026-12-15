@@ -218,6 +218,8 @@ Each is easy to break silently; the test that holds it is named.
   (`TestAMedialAtTheEndIsNamed`). A byte that is no UTF-8 is no character of a profile that adds
   U+FFFD (`TestAByteOfNoUTF8IsNoCharacterOfAProfileThatAddsU_FFFD`). The message of a length says
   what it counts (`TestTheMessageOfALengthSaysWhatItCounts`).
+- **The halves of a pair that a form or a skeleton brings together stay two**, six bytes, as the
+  hub's `docs/differences.md` says (`TestHalvesOfAPairThatComeTogetherStayApart`).
 - **A scope never reports a name as a look-alike of itself**, keeps the first name of a skeleton
   and as many names as there are skeletons (`TestALookAlikeIsAnotherName`). A version is read from
   its whole text: `"16"` is no version (`TestAVersionIsReadFromItsWholeText`).

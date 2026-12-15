@@ -308,3 +308,29 @@ func TestEveryNamedValueIsReadBackAsItself(t *testing.T) {
 		}
 	}
 }
+
+// Where a form or a skeleton takes out what stood between two lone surrogates, a port in UTF-16
+// reads the halves as a pair. A Go string holds them as six bytes that are no UTF-8, and leaves
+// them. The hub's differences.md says so, and the comparison allows it of this text alone.
+func TestHalvesOfAPairThatComeTogetherStayApart(t *testing.T) {
+	const halves = "\xed\xa0\xb4\u200c\xed\xb5\x9e"
+	const apart = "\xed\xa0\xb4\xed\xb5\x9e"
+	if got := identifier.NFKCCasefold.Apply(halves); got != apart {
+		t.Errorf("NFKC_Casefold of the halves = % x, want % x", got, apart)
+	}
+	for _, v := range identifier.Versions() {
+		got := identifier.Of(v).Skeleton(halves)
+		want := apart
+		if v == identifier.V15_0 {
+			want = halves
+		}
+		if got != want {
+			t.Errorf("skeleton of the halves, %v: % x, want % x", v, got, want)
+		}
+	}
+	for _, form := range []identifier.Normalization{identifier.NFC, identifier.NFD, identifier.NFKC, identifier.NFKD} {
+		if got := form.Apply(halves); got != halves {
+			t.Errorf("%v of the halves = % x, want them as they were", form, got)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -181,8 +182,8 @@ func TestAnIncoherentProfileIsRefused(t *testing.T) {
 			t.Errorf("%s: %v", tc.name, err)
 			continue
 		}
-		if fmt.Sprint(pe.Violations) != fmt.Sprint(tc.want) {
-			t.Errorf("%s: %v, want %v", tc.name, pe.Violations, tc.want)
+		if !slices.Equal(pe.Violations, tc.want) {
+			t.Errorf("%s: %+v, want %+v", tc.name, pe.Violations, tc.want)
 		}
 	}
 	// A space is the one white space a profile may add.
