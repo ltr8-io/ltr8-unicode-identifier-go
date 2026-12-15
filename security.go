@@ -42,7 +42,7 @@ func (u *Unicode) confusable(r rune) (string, bool) {
 // is.
 func (u *Unicode) Skeleton(text string) string {
 	decomposed := NFD.Apply(text)
-	out := make([]byte, 0, len(decomposed))
+	out := make([]byte, 0, len(decomposed)+len(decomposed)/4)
 	for i := 0; i < len(decomposed); {
 		r, size := utf8.DecodeRuneInString(decomposed[i:])
 		if isInvalidByte(r, size) {
@@ -112,7 +112,7 @@ func (s *ConfusableScope) Add(name string) (Collision, bool) {
 	if s.kept == nil {
 		s.kept = map[string]string{}
 	}
-	s.kept[strings.Clone(skeleton)] = strings.Clone(name)
+	s.kept[skeleton] = strings.Clone(name)
 	return Collision{}, false
 }
 

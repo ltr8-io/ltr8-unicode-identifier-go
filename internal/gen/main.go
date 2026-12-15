@@ -228,6 +228,7 @@ func (g *generator) run() {
 	g.joining()
 	g.bidi()
 	g.vowels()
+	g.xid()
 	g.scriptTables(scripts)
 	g.security(scripts)
 	g.fold()
@@ -618,4 +619,36 @@ func (g *generator) fold() {
 	b.WriteString("}\n\n// foldTargets holds what foldEntries map to, each as its UTF-8, once.\n")
 	fmt.Fprintf(&b, "const foldTargets = %s\n", strconv.Quote(pool.String()))
 	g.emit("tables_fold.go", b.String())
+}
+
+// xid writes the code points that are ID_Start and no XID_Start, and ID_Continue and no XID_Continue:
+// the characters whose NFKC form is not made of identifier characters, which UAX #31 takes out. The
+// library asks the Go for ID_Start and ID_Continue, and takes these out of them.
+func (g *generator) xid() {
+	set := func(name string) []int {
+		value := make([]int, 0x110000)
+		for _, r := range g.rows("18.0.0", "DerivedCoreProperties.txt") {
+			if r.fields[0] == name {
+				for c := r.lo; c <= r.hi; c++ {
+					value[c] = 1
+				}
+			}
+		}
+		return value
+	}
+	var b strings.Builder
+	for _, kind := range []string{"Start", "Continue"} {
+		id, xid := set("ID_"+kind), set("XID_"+kind)
+		lost := make([]int, 0x110000)
+		for c := range lost {
+			if id[c] == 1 && xid[c] == 0 {
+				lost[c] = 1
+			}
+		}
+		fmt.Fprintf(&b, "// xid%sLost are the code points that are ID_%s and no XID_%s in Unicode 18.0.\n"+
+			"var xid%sLost = [...]span{\n", kind, kind, kind, kind)
+		runs(lost, 0, func(lo, hi, _ int) { fmt.Fprintf(&b, "{%s, %s},\n", hexs(lo), hexs(hi)) })
+		b.WriteString("}\n\n")
+	}
+	g.emit("tables_xid.go", b.String())
 }

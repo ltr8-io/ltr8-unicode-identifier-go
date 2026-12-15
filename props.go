@@ -54,48 +54,18 @@ func IsIDContinue(r rune) bool {
 
 // IsXIDStart reports whether r is XID_Start: ID_Start where the character's NFKC form is an
 // ID_Start character and then ID_Continue characters only (UAX #31, Section 5.1). U+005F is none.
+//
+// The Go has ID_Start, and the characters that UAX #31 takes out of it are a table of the newest
+// Unicode, which the Go's characters share: a character that the Go assigns is in or out as 18.0 has it.
 func IsXIDStart(r rune) bool {
-	if r < 0x80 {
-		return IsIDStart(r)
-	}
-	return IsIDStart(r) && closedUnderNFKC(r, true)
+	return IsIDStart(r) && (r < 0x80 || !searchSpans(xidStartLost[:], r))
 }
 
 // IsXIDContinue reports whether r is XID_Continue: ID_Continue where the character's NFKC form is
 // ID_Continue characters only (UAX #31, Section 5.1). On a Go of Unicode 15.0 U+200C, U+200D, U+30FB
 // and U+FF65 are not.
 func IsXIDContinue(r rune) bool {
-	if r < 0x80 {
-		return IsIDContinue(r)
-	}
-	return IsIDContinue(r) && closedUnderNFKC(r, false)
-}
-
-// closedUnderNFKC reports whether the NFKC form of r is made of ID_Continue characters, the first an
-// ID_Start one where first says so. A character that has no compatibility decomposition is its own
-// form.
-//
-// The form is asked of the characters' own bytes, in an array on the stack.
-func closedUnderNFKC(r rune, first bool) bool {
-	var in [utf8.UTFMax]byte
-	n := utf8.EncodeRune(in[:], r)
-	if norm.NFKC.Properties(in[:n]).Decomposition() == nil {
-		return true
-	}
-	var buf [64]byte
-	out := norm.NFKC.Append(buf[:0], in[:n]...)
-	for i := 0; i < len(out); {
-		c, size := utf8.DecodeRune(out[i:])
-		if i == 0 && first {
-			if !IsIDStart(c) {
-				return false
-			}
-		} else if !IsIDContinue(c) {
-			return false
-		}
-		i += size
-	}
-	return true
+	return IsIDContinue(r) && (r < 0x80 || !searchSpans(xidContinueLost[:], r))
 }
 
 // IsDefaultIgnorable reports whether r is Default_Ignorable_Code_Point, which holds code points that

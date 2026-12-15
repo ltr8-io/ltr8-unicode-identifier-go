@@ -69,9 +69,9 @@ func (n Normalization) Apply(text string) string {
 func (n Normalization) IsNormalized(text string) bool {
 	switch n {
 	case NFC, NFD, NFKC, NFKD:
-		f := normForm(n)
-		// norm says no of a run of more than 30 marks that is in the form, so a no is asked again.
-		return f.IsNormalString(text) || applyForm(f, text) == text
+		// norm's own IsNormalString says no of a run of more than 30 marks that is in the form, and allocates.
+		// The form of the text is the text itself, unmade, where the text is in it.
+		return applyForm(normForm(n), text) == text
 	case NFKCCasefold:
 		return nfkcCasefold(text) == text
 	case ASCIICasefold:
@@ -290,7 +290,7 @@ func nfkcCasefold(text string) string {
 		return text
 	}
 	decomposed := applyForm(norm.NFD, text)
-	var out []byte
+	out := make([]byte, 0, len(decomposed)+len(decomposed)/4)
 	for i := 0; i < len(decomposed); {
 		r, size := utf8.DecodeRuneInString(decomposed[i:])
 		if isInvalidByte(r, size) {
