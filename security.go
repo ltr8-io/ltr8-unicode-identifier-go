@@ -35,11 +35,11 @@ func (u *Unicode) confusable(r rune) (string, bool) {
 	return "", false
 }
 
-// Skeleton is the skeleton of UTS #39, Section 4, that the standard calls internalSkeleton: the text
-// in NFD; from 15.1 the default ignorable code points removed; each character replaced by what
-// confusables.txt of u's version maps it to; and the whole in NFD again. Case is not folded, and the
-// text is taken in the order it is stored. A byte that is part of no UTF-8 character stays where it
-// is.
+// Skeleton is the skeleton of UTS #39, Section 4, that the standard calls internalSkeleton: the
+// text in NFD; from 15.1 the default ignorable code points removed; each character replaced by what
+// confusables.txt of u's version maps it to; and the whole in NFD again. Case is not folded, and
+// the text is taken in the order it is stored. A byte that is part of no UTF-8 character stays
+// where it is.
 func (u *Unicode) Skeleton(text string) string {
 	decomposed := NFD.Apply(text)
 	out := make([]byte, 0, len(decomposed)+len(decomposed)/4)
@@ -68,19 +68,22 @@ func (u *Unicode) Confusable(first, second string) bool {
 	return first != second && u.Skeleton(first) == u.Skeleton(second)
 }
 
-// A Collision is two names of one skeleton, the first added to a ConfusableScope and the second after
-// it.
+// A Collision is two names of one skeleton, the first added to a ConfusableScope and the second
+// after it.
 type Collision struct {
-	First, Second string
+	// First is the name that was added first, and is kept.
+	First string
+	// Second is the name added after it.
+	Second string
 }
 
-// A ConfusableScope is a set of names that reports a look-alike. It keeps the first name added of each
-// skeleton, and as many names as there are skeletons. Names kept are copies, so that a name that is a
-// part of a larger text keeps none of it.
+// A ConfusableScope is a set of names that reports a look-alike. It keeps the first name added of
+// each skeleton, and as many names as there are skeletons. Names kept are copies, so that a name
+// that is a part of a larger text keeps none of it.
 //
-// A ConfusableScope is not safe for use from several goroutines at once. Its zero value is an empty scope of
-// the Unicode of the Go running the program, Runtime. Its table is Go's own map, whose hash is
-// seeded by the runtime, and a name made to collide in it cannot be.
+// A ConfusableScope is not safe for use from several goroutines at once. Its zero value is an empty
+// scope of the Unicode of the Go running the program, Runtime. Its table is Go's own map, whose
+// hash is seeded by the runtime, and a name made to collide in it cannot be.
 type ConfusableScope struct {
 	unicode *Unicode
 	kept    map[string]string
@@ -99,8 +102,8 @@ func (s *ConfusableScope) skeleton(name string) string {
 }
 
 // Add adds a name. Where a name of its skeleton is kept already and is another text, it answers the
-// collision, the name kept and the name added, and the name added is not kept. A repeat of the name kept
-// answers nothing.
+// collision, the name kept and the name added, and the name added is not kept. A repeat of the name
+// kept answers nothing.
 func (s *ConfusableScope) Add(name string) (Collision, bool) {
 	skeleton := s.skeleton(name)
 	if kept, ok := s.kept[skeleton]; ok {
@@ -116,7 +119,8 @@ func (s *ConfusableScope) Add(name string) (Collision, bool) {
 	return Collision{}, false
 }
 
-// LookAlike answers the name kept of the skeleton of name, where it is another text, and adds nothing.
+// LookAlike answers the name kept of the skeleton of name, where it is another text, and adds
+// nothing.
 func (s *ConfusableScope) LookAlike(name string) (string, bool) {
 	if kept, ok := s.kept[s.skeleton(name)]; ok && kept != name {
 		return kept, true
@@ -137,8 +141,8 @@ func (*ConfusableScope) UnmarshalText([]byte) error {
 	return ErrNoText
 }
 
-// FirstCollision is the first two names of a list that collide: what Add first answers of the names added,
-// in order, to an empty scope.
+// FirstCollision is the first two names of a list that collide: what Add first answers of the names
+// added, in order, to an empty scope.
 func (u *Unicode) FirstCollision(names []string) (Collision, bool) {
 	scope := u.NewConfusableScope()
 	for _, name := range names {
@@ -150,9 +154,9 @@ func (u *Unicode) FirstCollision(names []string) (Collision, bool) {
 }
 
 // RestrictedCharacter is the first character of text that is not Identifier_Status=Allowed in u's
-// version and that the profile does not add, as a violation, RuleRestrictedCharacter, with its index
-// and code point. U+200C and U+200D are passed over, since a violation of the profile judges them. A byte
-// that is part of no UTF-8 character is one, with the code point U+FFFD.
+// version and that the profile does not add, as a violation, RuleRestrictedCharacter, with its
+// index and code point. U+200C and U+200D are passed over, since a violation of the profile judges
+// them. A byte that is part of no UTF-8 character is one, with the code point U+FFFD.
 func (u *Unicode) RestrictedCharacter(text string, profile Profile) (Violation, bool) {
 	for i := 0; i < len(text); {
 		r, size := utf8.DecodeRuneInString(text[i:])
@@ -168,9 +172,9 @@ func (u *Unicode) RestrictedCharacter(text string, profile Profile) (Violation, 
 	return Violation{}, false
 }
 
-// Scripts are the scripts of text: the union of the Script_Extensions of its characters, without those
-// characters whose set holds Common or Inherited, sorted by name. A byte that is part of no UTF-8
-// character is of the script Unknown.
+// Scripts are the scripts of text: the union of the Script_Extensions of its characters, without
+// those characters whose set holds Common or Inherited, sorted by name. A byte that is part of no
+// UTF-8 character is of the script Unknown.
 func (u *Unicode) Scripts(text string) []Script {
 	var union scriptSet
 	for i := 0; i < len(text); {
@@ -191,8 +195,8 @@ func (u *Unicode) Scripts(text string) []Script {
 	return union.list()
 }
 
-// A RestrictionLevel is how few scripts and characters a text may have, the tightest first. Its zero
-// value is ASCIIOnly.
+// A RestrictionLevel is how few scripts and characters a text may have, the tightest first. Its
+// zero value is ASCIIOnly.
 type RestrictionLevel uint8
 
 // The levels, the tightest first.
@@ -216,17 +220,17 @@ func (l RestrictionLevel) String() string {
 	return "RestrictionLevel(" + itoa(int(l)) + ")"
 }
 
-// RestrictsScripts reports whether the level restricts the scripts of a text: every level but the last
-// two.
+// RestrictsScripts reports whether the level restricts the scripts of a text: every level but the
+// last two.
 func (l RestrictionLevel) RestrictsScripts() bool { return l < MinimallyRestrictive }
 
-// RestrictsCharacters reports whether the level restricts the characters of a text: every level but the
-// last.
+// RestrictsCharacters reports whether the level restricts the characters of a text: every level but
+// the last.
 func (l RestrictionLevel) RestrictsCharacters() bool { return l < Unrestricted }
 
 // RestrictionLevel is the level of text by its scripts, UTS #39, Section 5.2, which is never
-// Unrestricted: that is for a text with a character that a profile does not allow, which RestrictionLevelIn
-// asks. An empty text is ASCIIOnly.
+// Unrestricted: that is for a text with a character that a profile does not allow, which
+// RestrictionLevelIn asks. An empty text is ASCIIOnly.
 func (u *Unicode) RestrictionLevel(text string) RestrictionLevel {
 	ascii := true
 	resolved := scriptSet{all: true}
@@ -276,8 +280,8 @@ func (u *Unicode) RestrictionLevel(text string) RestrictionLevel {
 	return MinimallyRestrictive
 }
 
-// RestrictionLevelIn is the level of text under a profile: Unrestricted where the text has a restricted
-// character under the profile, and the level by its scripts otherwise.
+// RestrictionLevelIn is the level of text under a profile: Unrestricted where the text has a
+// restricted character under the profile, and the level by its scripts otherwise.
 func (u *Unicode) RestrictionLevelIn(text string, profile Profile) RestrictionLevel {
 	if _, ok := u.RestrictedCharacter(text, profile); ok {
 		return Unrestricted
@@ -285,8 +289,8 @@ func (u *Unicode) RestrictionLevelIn(text string, profile Profile) RestrictionLe
 	return u.RestrictionLevel(text)
 }
 
-// Admits reports whether level admits text: whether its level is that one or a tighter one. The last
-// two levels admit every text.
+// Admits reports whether level admits text: whether its level is that one or a tighter one. The
+// last two levels admit every text.
 func (u *Unicode) Admits(level RestrictionLevel, text string) bool {
 	return level >= MinimallyRestrictive || u.RestrictionLevel(text) <= level
 }
@@ -294,7 +298,8 @@ func (u *Unicode) Admits(level RestrictionLevel, text string) bool {
 // AdmitsAlso is Admits where combinations of scripts are also admitted: as Admits, or where one of
 // them covers the text, which is where it shares a script with the Script_Extensions of every
 // character whose set is not every script. An empty combination covers only a text of no character.
-// ASCIIOnly admits ASCII alone, whatever is listed. A script that is not one is no script of any text.
+// ASCIIOnly admits ASCII alone, whatever is listed. A script that is not one is no script of any
+// text.
 func (u *Unicode) AdmitsAlso(level RestrictionLevel, text string, also [][]Script) bool {
 	if u.Admits(level, text) {
 		return true

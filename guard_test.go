@@ -12,9 +12,9 @@ import (
 	identifier "github.com/ltr8-io/ltr8-unicode-identifier-go"
 )
 
-// guardedText answers a text of n bytes that begins with the prefix, which can be read, and goes on in
-// memory that a read faults on: the prefix ends where a page does, and the next page is not readable. A
-// string's length is in its header, so a judgement by the length alone reads nothing.
+// guardedText answers a text of n bytes that begins with the prefix, which can be read, and goes on
+// in memory that a read faults on: the prefix ends where a page does, and the next page is not
+// readable. A string's length is in its header, so a judgement by the length alone reads nothing.
 func guardedText(t *testing.T, prefix string, n int) string {
 	t.Helper()
 	page := syscall.Getpagesize()
@@ -46,8 +46,8 @@ func refuses(t *testing.T, name string, f func()) {
 	f()
 }
 
-// A text that the length refuses is refused before a byte of it is read: every text here is of memory that
-// faults, so a scan before the judgement is a failed test and no crash.
+// A text that the length refuses is refused before a byte of it is read: every text here is of
+// memory that faults, so a scan before the judgement is a failed test and no crash.
 func TestNoTextThatTheLengthRefusesIsRead(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
@@ -88,8 +88,8 @@ func TestNoTextThatTheLengthRefusesIsRead(t *testing.T) {
 	}
 }
 
-// A question that is decided by the first characters of a text reads no more of it than it needs: the
-// text is long, and the memory after its first 64 characters faults.
+// A question that is decided by the first characters of a text reads no more of it than it needs:
+// the text is long, and the memory after its first 64 characters faults.
 func TestAQuestionReadsOnlyWhatItNeeds(t *testing.T) {
 	debug.SetPanicOnFault(true)
 	t.Cleanup(func() { debug.SetPanicOnFault(false) })

@@ -73,11 +73,11 @@ func inCase(t *testing.T, dir, id, old, replacement string) {
 
 type plant struct{ name, id, old, replacement string }
 
-// A reader that passed a wrong answer would hold the library to nothing. Each plant is a wrong answer in a
-// copy of the cases, in a case that nothing else would refuse, and each member that a case can state has
-// one: the input, the octets, each option, the accepted value, the reason, the index, the value a refusal
-// carries, the constraint, and the verdict. The reader is judgeHub, as it is for the suite, and it must fail
-// the very case, and read the copy without a fault.
+// A reader that passed a wrong answer would hold the library to nothing. Each plant is a wrong
+// answer in a copy of the cases, in a case that nothing else would refuse, and each member that a
+// case can state has one: the input, the octets, each option, the accepted value, the reason, the
+// index, the value a refusal carries, the constraint, and the verdict. The reader is judgeHub, as
+// it is for the suite, and it must fail the very case, and read the copy without a fault.
 func TestAPlantedWrongAnswerFailsTheReader(t *testing.T) {
 	control := plantedHub(t, func(string) {})
 	if len(control.failures) != 0 || len(control.faults) != 0 || len(countsFault(control)) != 0 {

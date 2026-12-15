@@ -12,8 +12,8 @@ import (
 	identifier "github.com/ltr8-io/ltr8-unicode-identifier-go"
 )
 
-// This file reads the Unicode data files of the hub's ucd/ a second time, in its own words and not the
-// generator's, and holds every question of the library to them over every code point.
+// This file reads the Unicode data files of the hub's ucd/ a second time, in its own words and not
+// the generator's, and holds every question of the library to them over every code point.
 
 // A row is one line of a data file: a range, and its fields.
 type row struct {
@@ -21,9 +21,9 @@ type row struct {
 	fields []string
 }
 
-// readRows reads the rows of a data file of ucd/<version>/. The ranges are of code points; a line may
-// also be of a sequence of them, which is not a range and which this reader leaves to the caller as
-// lo = hi = -1 and its fields.
+// readRows reads the rows of a data file of ucd/<version>/. The ranges are of code points; a line
+// may also be of a sequence of them, which is not a range and which this reader leaves to the
+// caller as lo = hi = -1 and its fields.
 func readRows(t testing.TB, version, name string) []row {
 	t.Helper()
 	dir := hubDirectory(t, hubName, hubVariable)
@@ -95,8 +95,8 @@ func holds(t testing.TB, version, name, prop string) []bool {
 }
 
 // hostAssigned says which code points the Go running the tests assigns: those that the host's
-// DerivedGeneralCategory.txt does not list as Cn. The file of the host's version is in the hub, but for
-// 15.1 and 16.0, which no Go holds.
+// DerivedGeneralCategory.txt does not list as Cn. The file of the host's version is in the hub, but
+// for 15.1 and 16.0, which no Go holds.
 func hostAssigned(t testing.TB) []bool {
 	t.Helper()
 	cat := property(t, identifier.HostVersion().String()+".0", "DerivedGeneralCategory.txt")
@@ -107,8 +107,9 @@ func hostAssigned(t testing.TB) []bool {
 	return out
 }
 
-// theDerivedVersion is the directory of ucd/ that holds the host's derived properties: its own where the hub
-// has them, and the newest otherwise, which is read over the code points the host assigns.
+// theDerivedVersion is the directory of ucd/ that holds the host's derived properties: its own
+// where the hub has them, and the newest otherwise, which is read over the code points the host
+// assigns.
 func theDerivedVersion() string {
 	if identifier.HostVersion() == identifier.V15_0 {
 		return "15.0.0"
@@ -132,8 +133,8 @@ func mismatches(t *testing.T, name string, want func(r rune) bool, got func(r ru
 	}
 }
 
-// The properties of UAX #31 and the default ignorables, over every code point the host assigns, against the
-// file of DerivedCoreProperties.txt.
+// The properties of UAX #31 and the default ignorables, over every code point the host assigns,
+// against the file of DerivedCoreProperties.txt.
 func TestCorePropertiesAgainstTheFile(t *testing.T) {
 	assigned := hostAssigned(t)
 	version := theDerivedVersion()
@@ -170,9 +171,9 @@ func TestWhiteSpaceAgainstTheFile(t *testing.T) {
 	}
 }
 
-// A fraction of the properties of the library asks the newest data, narrowed to what the host assigns: these
-// tests hold that the table and the narrowing are right, with the host's assignment read from its own
-// DerivedGeneralCategory.txt.
+// A fraction of the properties of the library asks the newest data, narrowed to what the host
+// assigns: these tests hold that the table and the narrowing are right, with the host's assignment
+// read from its own DerivedGeneralCategory.txt.
 func TestScriptAgainstTheFile(t *testing.T) {
 	assigned := hostAssigned(t)
 	scripts := map[rune]string{}

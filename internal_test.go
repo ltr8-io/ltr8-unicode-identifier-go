@@ -10,8 +10,9 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// ownForm is the library's own answer past 30 marks, and it is held here to Unicode's own cases and to norm's
-// wherever norm cuts nothing, for texts of every kind, so that it is right where norm cannot say.
+// ownForm is the library's own answer past 30 marks, and it is held here to Unicode's own cases and
+// to norm's wherever norm cuts nothing, for texts of every kind, so that it is right where norm
+// cannot say.
 func TestOwnFormAgainstNormalizationTest(t *testing.T) {
 	name := "17.0.0"
 	if HostVersion() == V15_0 {
@@ -56,8 +57,8 @@ func TestOwnFormAgainstNormalizationTest(t *testing.T) {
 	}
 }
 
-// A text of random characters of every class is the same in ownForm as in norm, where norm cuts none: the
-// texts are short enough that it cannot.
+// A text of random characters of every class is the same in ownForm as in norm, where norm cuts
+// none: the texts are short enough that it cannot.
 func TestOwnFormAgainstNormOnRandomTexts(t *testing.T) {
 	pool := []rune{'a', 'e', 'A', 'z', 0xe9, 0x1e09, 0x1ea1, 0x0301, 0x0300, 0x0316, 0x0323, 0x0327, 0x0345, 0x05b0, 0x0653,
 		0x093c, 0x094d, 0x0e38, 0x1100, 0x1161, 0x11a8, 0xac00, 0xac01, 0xfb1d, 0x2126, 0x212b, 0xfdfa, 0x00bd, 0x01c4, 0x1d15e,

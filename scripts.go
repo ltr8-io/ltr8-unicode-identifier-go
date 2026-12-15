@@ -10,8 +10,8 @@ import (
 // whose script is unknown has "Unknown". The zero Script, "", is no script.
 type Script string
 
-// ScriptOf is the Script of r by Scripts.txt of Unicode 18.0, for a code point that the Go's Unicode
-// assigns, and "Unknown" for any other, as the Go itself answers.
+// ScriptOf is the Script of r by Scripts.txt of Unicode 18.0, for a code point that the Go's
+// Unicode assigns, and "Unknown" for any other, as the Go itself answers.
 func ScriptOf(r rune) Script { return Script(scriptNames[scriptIDOf(r)]) }
 
 func scriptIDOf(r rune) uint8 {
@@ -117,7 +117,8 @@ func (s *scriptSet) meets(o *scriptSet) bool {
 	return false
 }
 
-// list is the members of s, by the order of their names. It is not asked of the set of every script.
+// list is the members of s, by the order of their names. It is not asked of the set of every
+// script.
 func (s *scriptSet) list() []Script {
 	var out []Script
 	for i, w := range s.bits {
@@ -140,9 +141,10 @@ func hostHas(id uint8) bool {
 }
 
 // extensions is the Script_Extensions of r under u, without the augmentation of UTS #39. A set that
-// ScriptExtensions.txt of the version lists stands, whether the Go assigns the character or not, but for
-// a script that no character of the Go's Unicode has, which it leaves out; and a character with no set,
-// or whose set that leaves empty, has its Script alone, which is Unknown where the Go assigns none.
+// ScriptExtensions.txt of the version lists stands, whether the Go assigns the character or not,
+// but for a script that no character of the Go's Unicode has, which it leaves out; and a character
+// with no set, or whose set that leaves empty, has its Script alone, which is Unknown where the Go
+// assigns none.
 func (u *Unicode) extensions(r rune) scriptSet {
 	var set scriptSet
 	if valid(r) {

@@ -33,8 +33,8 @@ var identifierFormat = suiteFormat{
 
 var formats = map[string]suiteFormat{"identifier": identifierFormat}
 
-// The cases of the suite at the commit that scripts/fetch-references.sh pins, by family, as the hub's README
-// counts them. A moved pin changes them, and shows here what it brings.
+// The cases of the suite at the commit that scripts/fetch-references.sh pins, by family, as the
+// hub's README counts them. A moved pin changes them, and shows here what it brings.
 var wantCases = map[string]int{
 	"choice-lengths": 90, "choice-octets": 257, "choice-surrogates": 39, "first-fault": 27, "forms": 238, "joiners": 107,
 	"long-runs": 88, "no-joiners": 11, "options": 108, "profiles": 160, "properties": 466, "sampled": 60, "shapes": 85,
@@ -48,8 +48,9 @@ var wantFormats = map[string]int{"identifier": wantCasesTotal}
 // The capabilities of the suite, and the cases that each marks.
 var wantMarked = map[string]int{"joiners": 107, "lone_surrogates": 39, "octets": 257}
 
-// The port's declarations of what it lacks, which docs/differences.md of the hub states: a Go string holds
-// bytes and no lone surrogate, and a Go of Unicode 15.0 has U+200C and U+200D in no XID_Continue.
+// The port's declarations of what it lacks, which docs/differences.md of the hub states: a Go
+// string holds bytes and no lone surrogate, and a Go of Unicode 15.0 has U+200C and U+200D in no
+// XID_Continue.
 func declared() []string {
 	if identifier.HostVersion() < identifier.V15_1 {
 		return []string{"lone_surrogates", "joiners"}
@@ -58,8 +59,8 @@ func declared() []string {
 }
 
 const (
-	// wantNegative is the cases that state a length below 0, which this port's int holds and refuses: the
-	// contract's six, run and not skipped.
+	// wantNegative is the cases that state a length below 0, which this port's int holds and
+	// refuses: the contract's six, run and not skipped.
 	wantNegative = 6
 	// wantZeroMax is the cases that state a max_length of 0, which this port makes the default of.
 	wantZeroMax = 3
@@ -67,8 +68,8 @@ const (
 	wantOctets = 257
 )
 
-// The cases skipped, on a Go that has joiners and on one that has not. A case that two declarations mark is
-// counted once.
+// The cases skipped, on a Go that has joiners and on one that has not. A case that two declarations
+// mark is counted once.
 func wantSkipped() int {
 	if identifier.HostVersion() < identifier.V15_1 {
 		return wantSkippedOf15_0
@@ -101,8 +102,9 @@ func marks(c suiteCase) (names []string) {
 	return names
 }
 
-// holdsJoiner is the capability that this hub's README states: a case whose input holds U+200C or U+200D,
-// whose continue_base is XID or ID, set or by default, and whose normalization is not NFKC_CASEFOLD.
+// holdsJoiner is the capability that this hub's README states: a case whose input holds U+200C or
+// U+200D, whose continue_base is XID or ID, set or by default, and whose normalization is not
+// NFKC_CASEFOLD.
 func holdsJoiner(c suiteCase) bool {
 	if !strings.ContainsAny(c.text, "\u200c\u200d") || !c.hasText || c.ofOctets {
 		return false
@@ -334,8 +336,8 @@ func (*recorder) Helper()        {}
 func (r *recorder) Fatal(...any) { r.failed++ }
 func (r *recorder) Skip(...any)  { r.skipped++ }
 
-// The cases that state a greatest length of 0, which the hub's README, Allowed differences, holds this port
-// to another answer for.
+// The cases that state a greatest length of 0, which the hub's README, Allowed differences, holds
+// this port to another answer for.
 var zeroMaxCases = []string{"options.lengths.1", "options.lengths.11", "options.lengths.15"}
 
 // optionsOf makes the profile and the lengths of a case's options, as the library takes them.

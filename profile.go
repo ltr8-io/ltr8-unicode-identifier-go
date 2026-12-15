@@ -16,7 +16,8 @@ const (
 	XID Base = iota
 	// ID is ID_Start and ID_Continue.
 	ID
-	// ASCII is the members of XID below U+0080: the letters, and for Continue the digits and U+005F too.
+	// ASCII is the members of XID below U+0080: the letters, and for Continue the digits and U+005F
+	// too.
 	ASCII
 	// NoBase is the empty set.
 	NoBase
@@ -33,8 +34,8 @@ func (b Base) String() string {
 }
 
 // ProfileOptions declares a profile. Each set of characters is a text whose order and repetitions
-// mean nothing, and which must be UTF-8. The zero value declares the plain profile: XID for Start and
-// Continue, four empty sets and NFC.
+// mean nothing, and which must be UTF-8. The zero value declares the plain profile: XID for Start
+// and Continue, four empty sets and NFC.
 type ProfileOptions struct {
 	// StartBase and ContinueBase are the sets to start from.
 	StartBase, ContinueBase Base
@@ -42,23 +43,24 @@ type ProfileOptions struct {
 	StartAdd, ContinueAdd string
 	// Medial are the medial characters, which may stand between two Continue characters.
 	Medial string
-	// Exclude are the characters taken out of Start and Continue, though not out of the medial ones.
+	// Exclude are the characters taken out of Start and Continue, though not out of the medial
+	// ones.
 	Exclude string
 	// Normalization is the form that an identifier is in.
 	Normalization Normalization
 }
 
-// A Profile is a definition of an identifier by UAX #31's D1: Start, then Continue characters, then any
-// number of a medial character and Continue characters. Its sets are kept as one canonical text each,
-// so that two profiles of the same sets are ==, and no more than the text of each is held.
+// A Profile is a definition of an identifier by UAX #31's D1: Start, then Continue characters, then
+// any number of a medial character and Continue characters. Its sets are kept as one canonical text
+// each, so that two profiles of the same sets are ==, and no more than the text of each is held.
 //
 //	identifier := Start Continue* (Medial Continue+)*
 //	Start      := (the Start base plus its additions) minus the exclusions
 //	Continue   := (the Continue base plus its additions) minus the exclusions
 //
-// The zero Profile is the plain one and is coherent. A Profile that NewProfile gives is coherent too,
-// and a caller has no other way to make one. A Profile is immutable and may be used by any number of
-// goroutines.
+// The zero Profile is the plain one and is coherent. A Profile that NewProfile gives is coherent
+// too, and a caller has no other way to make one. A Profile is immutable and may be used by any
+// number of goroutines.
 type Profile struct {
 	startBase, continueBase Base
 	norm                    Normalization
@@ -67,9 +69,9 @@ type Profile struct {
 }
 
 // NewProfile makes the profile that o declares. It answers a *ProfileError where the profile admits
-// nothing or is ambiguous, with every fault, and an *OptionError where a base or a form is none or a
-// set is no UTF-8. The Profile beside an error is the zero one, which is the plain profile and not
-// the one declared.
+// nothing or is ambiguous, with every fault, and an *OptionError where a base or a form is none or
+// a set is no UTF-8. The Profile beside an error is the zero one, which is the plain profile and
+// not the one declared.
 func NewProfile(o ProfileOptions) (Profile, error) {
 	if o.StartBase > NoBase {
 		return Profile{}, &OptionError{"StartBase", "is no base"}
@@ -115,8 +117,8 @@ func (p Profile) Options() ProfileOptions {
 // Normalization is the form that an identifier of the profile is in.
 func (p Profile) Normalization() Normalization { return p.norm }
 
-// canonicalSet is the characters of text as a set: 4 bytes each, ascending, none twice. It fails for
-// a text that is no UTF-8.
+// canonicalSet is the characters of text as a set: 4 bytes each, ascending, none twice. It fails
+// for a text that is no UTF-8.
 func canonicalSet(text string) (string, bool) {
 	if text == "" {
 		return "", true
@@ -147,6 +149,9 @@ func setAt(set string, i int) rune {
 
 // inSet reports whether r is in the set, by a binary search of its text.
 func inSet(set string, r rune) bool {
+	if set == "" {
+		return false
+	}
 	lo, hi := 0, setLen(set)
 	for lo < hi {
 		mid := int(uint(lo+hi) >> 1)
@@ -197,8 +202,8 @@ func (p Profile) IsStart(r rune) bool {
 	return valid(r) && !inSet(p.exclude, r) && (baseStart(p.startBase, r) || inSet(p.startAdd, r))
 }
 
-// IsContinue reports whether r is a Continue character: in the Continue base or its additions, and not
-// excluded.
+// IsContinue reports whether r is a Continue character: in the Continue base or its additions, and
+// not excluded.
 func (p Profile) IsContinue(r rune) bool {
 	return valid(r) && !inSet(p.exclude, r) && (baseContinue(p.continueBase, r) || inSet(p.continueAdd, r))
 }
@@ -211,14 +216,15 @@ func (p Profile) IsIdentifierCharacter(r rune) bool {
 	return p.IsStart(r) || p.IsContinue(r) || p.IsMedial(r)
 }
 
-// Adds reports whether the profile itself adds r, to Start, to Continue or to the medial characters,
-// whether it is excluded or not.
+// Adds reports whether the profile itself adds r, to Start, to Continue or to the medial
+// characters, whether it is excluded or not.
 func (p Profile) Adds(r rune) bool {
 	return valid(r) && (inSet(p.startAdd, r) || inSet(p.continueAdd, r) || inSet(p.medial, r))
 }
 
 // incoherence is every fault of the profile, in the order of docs/answers.md of the hub: an empty
-// Start set, each medial character that is Start or Continue, and each addition that cannot be seen.
+// Start set, each medial character that is Start or Continue, and each addition that cannot be
+// seen.
 func (p Profile) incoherence() []Violation {
 	var out []Violation
 	if !p.hasStart() {
@@ -267,10 +273,10 @@ func (p Profile) hasStart() bool {
 	return false
 }
 
-// Violation says what is wrong with text as an identifier of the profile, and whether anything is. The
-// text is judged whole first, and then from the left, and the first thing wrong is the answer. A
-// joiner's context is asked of the text as it is, whatever the profile's form. A byte that is part
-// of no UTF-8 character is in no set, and is a violation with the CodePoint U+FFFD.
+// Violation says what is wrong with text as an identifier of the profile, and whether anything is.
+// The text is judged whole first, and then from the left, and the first thing wrong is the answer.
+// A joiner's context is asked of the text as it is, whatever the profile's form. A byte that is
+// part of no UTF-8 character is in no set, and is a violation with the CodePoint U+FFFD.
 func (p Profile) Violation(text string) (Violation, bool) {
 	if text == "" {
 		return Violation{RuleEmpty, -1, -1}, true
@@ -296,6 +302,10 @@ func (p Profile) judge(text string) (Violation, bool) {
 			if bad || !p.IsStart(r) {
 				return Violation{RuleNotStartCharacter, 0, r}, true
 			}
+		case !bad && p.IsContinue(r):
+			if (r == ZWNJ || r == ZWJ) && !JoinerPermitted(text, i) {
+				return Violation{RuleJoinerOutOfContext, i, r}, true
+			}
 		case !bad && p.IsMedial(r):
 			if medial {
 				return Violation{RuleMedialAfterMedial, i, r}, true
@@ -304,10 +314,6 @@ func (p Profile) judge(text string) (Violation, bool) {
 			last = i
 			i += size
 			continue
-		case !bad && p.IsContinue(r):
-			if (r == ZWNJ || r == ZWJ) && !JoinerPermitted(text, i) {
-				return Violation{RuleJoinerOutOfContext, i, r}, true
-			}
 		default:
 			return Violation{RuleNotIdentifierCharacter, i, r}, true
 		}
@@ -323,11 +329,11 @@ func (p Profile) judge(text string) (Violation, bool) {
 }
 
 // IdentifierEnd is where the identifier that starts at byte index from ends: the end of the longest
-// run from there with the shape above, or from itself where no Start character stands there. A medial
-// character is part of the run only where a Continue character follows it. Neither the form nor a joiner's
-// context is asked. The end of the text is an index, and an index outside it panics, as slicing does. An
-// index inside a character is as one at a byte that is part of no character: no identifier starts
-// there.
+// run from there with the shape above, or from itself where no Start character stands there. A
+// medial character is part of the run only where a Continue character follows it. Neither the form
+// nor a joiner's context is asked. The end of the text is an index, and an index outside it panics,
+// as slicing does. An index inside a character is as one at a byte that is part of no character: no
+// identifier starts there.
 func (p Profile) IdentifierEnd(text string, from int) int {
 	_ = text[from:]
 	r, size := utf8.DecodeRuneInString(text[from:])

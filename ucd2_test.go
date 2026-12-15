@@ -18,8 +18,8 @@ func allCodePoints() []bool {
 	return all
 }
 
-// The joining type, over every code point: ArabicShaping.txt lists it, and a character that it does not list
-// is Transparent where it is a Mn, Me or Cf and NonJoining otherwise.
+// The joining type, over every code point: ArabicShaping.txt lists it, and a character that it does
+// not list is Transparent where it is a Mn, Me or Cf and NonJoining otherwise.
 func TestJoiningTypeAgainstTheFile(t *testing.T) {
 	assigned := hostAssigned(t)
 	// The category is the host's: Joining_Type is the property's value for the host's version.
@@ -53,8 +53,9 @@ func TestJoiningTypeAgainstTheFile(t *testing.T) {
 	}
 }
 
-// The class of a character is the file's of the newest version, but for the nine whose class an older version
-// had, and the code points the host does not assign, whose class is of the @missing line that covers them.
+// The class of a character is the file's of the newest version, but for the nine whose class an
+// older version had, and the code points the host does not assign, whose class is of the @missing
+// line that covers them.
 func TestBidiClassAgainstTheFile(t *testing.T) {
 	assigned := hostAssigned(t)
 	rows := readRows(t, "18.0.0", "DerivedBidiClass.txt")
@@ -62,7 +63,8 @@ func TestBidiClassAgainstTheFile(t *testing.T) {
 	for i := range class {
 		class[i] = "Left_To_Right"
 	}
-	// The @missing lines are comments to readRows, and are read here, in order: the later covers the earlier.
+	// The @missing lines are comments to readRows, and are read here, in order: the later covers
+	// the earlier.
 	data := hubFile(t, "ucd/18.0.0/DerivedBidiClass.txt")
 	for _, line := range strings.Split(data, "\n") {
 		rest, ok := strings.CutPrefix(line, "# @missing: ")
@@ -104,8 +106,9 @@ func TestBidiClassAgainstTheFile(t *testing.T) {
 		"LRI": "Left_To_Right_Isolate", "RLI": "Right_To_Left_Isolate", "FSI": "First_Strong_Isolate", "PDI": "Pop_Directional_Isolate"}
 	bad := 0
 	for r := rune(0); r <= unicode.MaxRune; r++ {
-		// A code point that 18.0 does not assign is listed by the file, with its default, where that is not L.
-		// One that the host does not assign and 18.0 does has the default of the @missing lines.
+		// A code point that 18.0 does not assign is listed by the file, with its default, where
+		// that is not L. One that the host does not assign and 18.0 does has the default of the
+		// @missing lines.
 		want := class[r]
 		if listed[r] != "" && (assigned[r] || !assigned18[r]) {
 			want = listed[r]
@@ -148,7 +151,8 @@ func TestViramaAgainstTheFile(t *testing.T) {
 	}
 }
 
-// NFKC_CASEFOLD of every code point the host assigns, against DerivedNormalizationProps.txt's mapping.
+// NFKC_CASEFOLD of every code point the host assigns, against DerivedNormalizationProps.txt's
+// mapping.
 func TestNFKCCasefoldAgainstTheFile(t *testing.T) {
 	assigned := hostAssigned(t)
 	mapping := map[rune]string{}
@@ -187,8 +191,8 @@ func TestNFKCCasefoldAgainstTheFile(t *testing.T) {
 	}
 }
 
-// The letters of the Cherokee, which x/text's case folding folds to lower case where Unicode folds to
-// upper, are each answered as Unicode does: the lower case letters to the upper.
+// The letters of the Cherokee, which x/text's case folding folds to lower case where Unicode folds
+// to upper, are each answered as Unicode does: the lower case letters to the upper.
 func TestCherokeeIsFoldedToUpperCase(t *testing.T) {
 	count := 0
 	for r := rune(0x13A0); r <= 0x13F5; r++ {
@@ -214,8 +218,8 @@ func TestCherokeeIsFoldedToUpperCase(t *testing.T) {
 	}
 }
 
-// Script_Extensions of every version: the file's set where it lists the character, and the character's script
-// where it does not, which is Unknown where the host assigns none.
+// Script_Extensions of every version: the file's set where it lists the character, and the
+// character's script where it does not, which is Unknown where the host assigns none.
 func TestScriptExtensionsAgainstTheFiles(t *testing.T) {
 	long := map[string]string{}
 	for _, r := range readRows(t, "18.0.0", "PropertyValueAliases.txt") {
@@ -248,7 +252,8 @@ func TestScriptExtensionsAgainstTheFiles(t *testing.T) {
 		for r := rune(0); r <= unicode.MaxRune; r++ {
 			var want []string
 			switch {
-			// A set that the version's file lists is the version's, whether the host assigns the character or not.
+			// A set that the version's file lists is the version's, whether the host assigns the
+			// character or not.
 			case len(sets[r]) > 0:
 				want = sets[r]
 			default:
@@ -271,7 +276,8 @@ func TestScriptExtensionsAgainstTheFiles(t *testing.T) {
 	}
 }
 
-// The skeleton of a single code point, of every version, by confusables.txt as that version carries it.
+// The skeleton of a single code point, of every version, by confusables.txt as that version carries
+// it.
 func TestSkeletonAgainstTheFiles(t *testing.T) {
 	for _, v := range identifier.Versions() {
 		mapping := map[rune]string{}

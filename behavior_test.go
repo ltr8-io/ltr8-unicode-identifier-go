@@ -20,8 +20,8 @@ func profileOf(t testing.TB, o identifier.ProfileOptions) identifier.Profile {
 	return p
 }
 
-// Adds says that the profile itself adds a character, to Start, to Continue or as a medial one, and no base
-// character; the medial characters are among them.
+// Adds says that the profile itself adds a character, to Start, to Continue or as a medial one, and
+// no base character; the medial characters are among them.
 func TestAddsHoldsTheMedialCharacters(t *testing.T) {
 	p := profileOf(t, identifier.ProfileOptions{StartAdd: "$", ContinueAdd: "#", Medial: "-.", Exclude: "q"})
 	for _, r := range "$#-." {
@@ -37,7 +37,8 @@ func TestAddsHoldsTheMedialCharacters(t *testing.T) {
 	if p.Adds(-1) || p.Adds(0x110000) {
 		t.Error("Adds of a rune out of range")
 	}
-	// An exclusion does not take a character out of what the profile adds, nor out of the medial ones.
+	// An exclusion does not take a character out of what the profile adds, nor out of the medial
+	// ones.
 	e := profileOf(t, identifier.ProfileOptions{StartAdd: "$", Medial: "-", Exclude: "$-"})
 	if !e.Adds('-') || !e.IsMedial('-') || e.IsStart('$') || e.Adds('x') {
 		t.Error("an exclusion changed what is added or medial")
@@ -48,8 +49,8 @@ func TestAddsHoldsTheMedialCharacters(t *testing.T) {
 	}
 }
 
-// Two profiles of the same sets are equal, whatever order and repeats the sets were declared with, and
-// the zero profile is the plain one.
+// Two profiles of the same sets are equal, whatever order and repeats the sets were declared with,
+// and the zero profile is the plain one.
 func TestProfilesOfTheSameSetsAreEqual(t *testing.T) {
 	a := profileOf(t, identifier.ProfileOptions{StartAdd: "$_", Medial: ".-", Exclude: "xyz", ContinueAdd: "0"})
 	b := profileOf(t, identifier.ProfileOptions{StartAdd: "_$$_", Medial: "-.-.", Exclude: "zyxxyz", ContinueAdd: "00"})
@@ -231,8 +232,8 @@ func TestParserOptions(t *testing.T) {
 	}
 }
 
-// What a refusal says is the rule and the place, and never a character of the text: every message is
-// compared whole, and no verb of fmt prints more.
+// What a refusal says is the rule and the place, and never a character of the text: every message
+// is compared whole, and no verb of fmt prints more.
 func TestARefusalHoldsNoCharacterOfTheText(t *testing.T) {
 	secret := "\u00e9\u5bc6\u7801"
 	p, err := identifier.NewParser(profileOf(t, identifier.ProfileOptions{Medial: "-"}), identifier.ParserOptions{MaxLength: 64})
@@ -303,8 +304,8 @@ func TestARefusalHoldsNoCharacterOfTheText(t *testing.T) {
 	}
 }
 
-// Every named value has a text form that an encoder uses, and the structs with no exported field have one
-// of their own.
+// Every named value has a text form that an encoder uses, and the structs with no exported field
+// have one of their own.
 func TestTextForms(t *testing.T) {
 	type all struct {
 		V identifier.Version
@@ -341,7 +342,8 @@ func TestTextForms(t *testing.T) {
 			t.Errorf("%s is written as %s", name, data)
 		}
 		if err := json.Unmarshal([]byte(`"x"`), &v); err == nil && name != "x" {
-			// v is an interface that holds a value, and decoding into it replaces it: the pointer is the test.
+			// v is an interface that holds a value, and decoding into it replaces it: the pointer
+			// is the test.
 			_ = v
 		}
 	}
@@ -420,7 +422,8 @@ func TestOutOfRange(t *testing.T) {
 			f()
 		}()
 	}
-	// An index inside a character is a byte that is no UTF-8: no identifier starts there and no joiner stands there.
+	// An index inside a character is a byte that is no UTF-8: no identifier starts there and no
+	// joiner stands there.
 	if got := (identifier.Profile{}).IdentifierEnd("\u00e9a", 1); got != 1 {
 		t.Errorf("IdentifierEnd inside a character = %d", got)
 	}

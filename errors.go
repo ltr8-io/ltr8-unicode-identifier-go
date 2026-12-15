@@ -17,8 +17,8 @@ const (
 	RuleNotNormalized
 	// RuleNotStartCharacter: the first character does not start an identifier.
 	RuleNotStartCharacter
-	// RuleJoinerOutOfContext: a U+200C or U+200D that is a Continue character stands in no context that
-	// UTS #39, Section 3.1.1.1, permits.
+	// RuleJoinerOutOfContext: a U+200C or U+200D that is a Continue character stands in no context
+	// that UTS #39, Section 3.1.1.1, permits.
 	RuleJoinerOutOfContext
 	// RuleMedialAfterMedial: a medial character follows another.
 	RuleMedialAfterMedial
@@ -26,15 +26,15 @@ const (
 	RuleNotIdentifierCharacter
 	// RuleMedialAtEnd: the last character is medial.
 	RuleMedialAtEnd
-	// RuleRestrictedCharacter: a character is no Identifier_Status=Allowed one, and the profile does not add
-	// it.
+	// RuleRestrictedCharacter: a character is no Identifier_Status=Allowed one, and the profile
+	// does not add it.
 	RuleRestrictedCharacter
 	// RuleEmptyStartSet: of a profile, no character is Start.
 	RuleEmptyStartSet
 	// RuleMedialAlsoStartOrContinue: of a profile, a medial character is also Start or Continue.
 	RuleMedialAlsoStartOrContinue
-	// RuleInvisibleAddition: of a profile, an addition cannot be seen: it is default ignorable, a control or
-	// a white space other than U+0020.
+	// RuleInvisibleAddition: of a profile, an addition cannot be seen: it is default ignorable, a
+	// control or a white space other than U+0020.
 	RuleInvisibleAddition
 )
 
@@ -54,11 +54,15 @@ func (r Rule) String() string {
 // of the text, and CodePoint the character there; each is -1 where the rule names none. A byte that
 // is part of no UTF-8 character has the CodePoint U+FFFD.
 //
-// Its text holds the rule and the index and no character, as every %v of it does, so that it is safe
-// to log.
+// Its text holds the rule and the index and no character, as every %v of it does, so that it is
+// safe to log.
 type Violation struct {
-	Rule      Rule
-	Index     int
+	// Rule is what is wrong.
+	Rule Rule
+	// Index is where it is, in bytes of the text, or -1.
+	Index int
+	// CodePoint is the character at the index, or -1; U+FFFD for a byte that is part of no UTF-8
+	// character.
 	CodePoint rune
 }
 
@@ -108,11 +112,11 @@ func (c Constraint) String() string {
 // A ParseError is the refusal of a text that is no identifier of the parser's profile. It is what
 // Parse answers, as the *ParseError itself and never wrapped, and errors.As finds it.
 //
-// Index counts bytes of the text, or of Value where HasValue says there is one: normalizing can move a
-// character, so a refusal of a text that the form changed carries what the form made of it, and the
-// index is into that. The character refused is at the index of Value where there is a value, and of
-// the text otherwise. A byte that is part of no UTF-8 character is refused before there is a value,
-// and its index is in the text.
+// Index counts bytes of the text, or of Value where HasValue says there is one: normalizing can
+// move a character, so a refusal of a text that the form changed carries what the form made of it,
+// and the index is into that. The character refused is at the index of Value where there is a
+// value, and of the text otherwise. A byte that is part of no UTF-8 character is refused before
+// there is a value, and its index is in the text.
 //
 // Value is the text in the profile's form, up to 11 times the bytes of the text. The message holds
 // no character of the text, and neither does any %v, %+v or %#v of the error: only Value does, as a
@@ -123,7 +127,9 @@ type ParseError struct {
 	// Index is where the character refused starts, in bytes. It is 0 for an empty value.
 	Index int
 	// Value is what the profile's form made of the text, where HasValue.
-	Value    string
+	Value string
+	// HasValue says that Value is what the form made of the text, and the index is into it. It is
+	// false where the text is in the form, and where it is refused before the form is applied.
 	HasValue bool
 }
 
@@ -159,7 +165,8 @@ func (e *ParseError) Format(f fmt.State, verb rune) { formatText(f, verb, e.Erro
 
 // A ConstraintError is the refusal of a text for its length, which the parser declines whatever the
 // text holds: `1` under a MinLength of 2 is refused for its length. It is what Parse answers, the
-// *ConstraintError itself and never wrapped. The length is in bytes of UTF-8, as the text is stored.
+// *ConstraintError itself and never wrapped. The length is in bytes of UTF-8, as the text is
+// stored.
 type ConstraintError struct {
 	// Constraint is the option that was broken.
 	Constraint Constraint
@@ -179,8 +186,8 @@ func (e *ConstraintError) Error() string {
 func (e *ConstraintError) Format(f fmt.State, verb rune) { formatText(f, verb, e.Error()) }
 
 // An OptionError is the refusal of options that make no profile or no parser, other than for a
-// profile that is incoherent: a base, a form or a length that is none, a set of characters that is no
-// UTF-8, or a pair of lengths that admit nothing. It is the caller's error.
+// profile that is incoherent: a base, a form or a length that is none, a set of characters that is
+// no UTF-8, or a pair of lengths that admit nothing. It is the caller's error.
 type OptionError struct {
 	// Option is the name of the field that is at fault, "MaxLength".
 	Option string
@@ -194,8 +201,8 @@ func (e *OptionError) Error() string { return "identifier: " + e.Option + " " + 
 // Format writes Error for every verb.
 func (e *OptionError) Format(f fmt.State, verb rune) { formatText(f, verb, e.Error()) }
 
-// A ProfileError is the refusal of a profile that admits nothing or is ambiguous: what is wrong with
-// it, in the order that docs/answers.md of the hub gives. It is what NewProfile answers, the
+// A ProfileError is the refusal of a profile that admits nothing or is ambiguous: what is wrong
+// with it, in the order that docs/answers.md of the hub gives. It is what NewProfile answers, the
 // *ProfileError itself and never wrapped.
 type ProfileError struct {
 	// Violations is every fault of the profile, none with an index.

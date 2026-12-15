@@ -62,14 +62,15 @@ func readNormalizationTest(t testing.TB) []normalizationLine {
 	return lines
 }
 
-// Unicode's invariants of NormalizationTest.txt, for each of the four forms: the columns that a form maps to
-// each other, and that it leaves as they are.
+// Unicode's invariants of NormalizationTest.txt, for each of the four forms: the columns that a
+// form maps to each other, and that it leaves as they are.
 func TestTheFormsAgainstNormalizationTest(t *testing.T) {
 	lines := readNormalizationTest(t)
 	if len(lines) < 19000 {
 		t.Fatalf("%d lines, which is too few for the file", len(lines))
 	}
-	// The columns each form sends to: c2 = NFC(c1) = NFC(c2) = NFC(c3), c4 = NFC(c4) = NFC(c5), and so on.
+	// The columns each form sends to: c2 = NFC(c1) = NFC(c2) = NFC(c3), c4 = NFC(c4) = NFC(c5), and
+	// so on.
 	want := map[identifier.Normalization][5]int{
 		identifier.NFC:  {1, 1, 1, 3, 3},
 		identifier.NFD:  {2, 2, 2, 4, 4},
@@ -104,8 +105,8 @@ func TestTheFormsAgainstNormalizationTest(t *testing.T) {
 	}
 }
 
-// reference makes a text of one starter and a mark list, by construction: marks of class 220 and of class
-// 230, in an order that is not the canonical one.
+// reference makes a text of one starter and a mark list, by construction: marks of class 220 and of
+// class 230, in an order that is not the canonical one.
 func markRun(count int) (text string, ordered string) {
 	var in, out strings.Builder
 	// Alternate U+0301 (230) and U+0316 (220), so that the canonical order puts the 220s first.

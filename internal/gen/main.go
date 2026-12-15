@@ -24,10 +24,10 @@ import (
 // 1 << its index here.
 var versions = []string{"15.0.0", "15.1.0", "16.0.0", "17.0.0", "18.0.0"}
 
-// recommended is UAX #31's Table 5, Recommended Scripts, which ucd/ does not hold, by the long names
-// of PropertyValueAliases.txt. Bopomofo was in the table up to 16.0 and is a Limited Use script from
-// 17.0 (UAX #31, Section 11.1 and Table 7), and the table is the same in every version here
-// otherwise.
+// recommended is UAX #31's Table 5, Recommended Scripts, which ucd/ does not hold, by the long
+// names of PropertyValueAliases.txt. Bopomofo was in the table up to 16.0 and is a Limited Use
+// script from 17.0 (UAX #31, Section 11.1 and Table 7), and the table is the same in every version
+// here otherwise.
 var recommended = []string{"Arabic", "Armenian", "Bengali", "Cyrillic", "Devanagari", "Ethiopic", "Georgian", "Greek",
 	"Gujarati", "Gurmukhi", "Hangul", "Han", "Hebrew", "Hiragana", "Katakana", "Kannada", "Khmer", "Lao", "Latin",
 	"Malayalam", "Myanmar", "Oriya", "Sinhala", "Tamil", "Telugu", "Thaana", "Thai", "Tibetan"}
@@ -573,7 +573,7 @@ func (g *generator) security(t *scriptTable) {
 		"// bit each, 15.0 first. A source is there once for each target it has.\nvar confusableEntries = [...]confusableEntry{\n")
 	c.WriteString(body.String())
 	c.WriteString("}\n\n// confusableTargets holds the targets of confusableEntries, each as its UTF-8, once.\n")
-	fmt.Fprintf(&c, "const confusableTargets = %s\n", strconv.Quote(pool.String()))
+	fmt.Fprintf(&c, "const confusableTargets = %s\n", strconv.QuoteToASCII(pool.String()))
 	g.emit("tables_confusables.go", c.String())
 }
 
@@ -617,13 +617,13 @@ func (g *generator) fold() {
 		fmt.Fprintf(&b, "{%s, %d, %d},\n", hexs(e.cp), off, len(e.target))
 	}
 	b.WriteString("}\n\n// foldTargets holds what foldEntries map to, each as its UTF-8, once.\n")
-	fmt.Fprintf(&b, "const foldTargets = %s\n", strconv.Quote(pool.String()))
+	fmt.Fprintf(&b, "const foldTargets = %s\n", strconv.QuoteToASCII(pool.String()))
 	g.emit("tables_fold.go", b.String())
 }
 
-// xid writes the code points that are ID_Start and no XID_Start, and ID_Continue and no XID_Continue:
-// the characters whose NFKC form is not made of identifier characters, which UAX #31 takes out. The
-// library asks the Go for ID_Start and ID_Continue, and takes these out of them.
+// xid writes the code points that are ID_Start and no XID_Start, and ID_Continue and no
+// XID_Continue: the characters whose NFKC form is not made of identifier characters, which UAX #31
+// takes out. The library asks the Go for ID_Start and ID_Continue, and takes these out of them.
 func (g *generator) xid() {
 	set := func(name string) []int {
 		value := make([]int, 0x110000)

@@ -72,8 +72,9 @@ func Of(version Version) *Unicode {
 func Latest() *Unicode { return &unicodes[len(unicodes)-1] }
 
 // Runtime is the Unicode of the version that the Go running the program carries (unicode.Version):
-// the newest version carried that is not newer, or the oldest carried where there is none. It prints
-// nothing where the host's version is not carried, and the Unicode says which version it is of.
+// the newest version carried that is not newer, or the oldest carried where there is none. It
+// prints nothing where the host's version is not carried, and the Unicode says which version it is
+// of.
 func Runtime() *Unicode { return Of(HostVersion()) }
 
 // HostVersion is the version Runtime stands for: unicode.Version, as far as the library carries

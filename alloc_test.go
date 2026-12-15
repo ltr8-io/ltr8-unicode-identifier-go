@@ -19,8 +19,9 @@ var (
 // allocs counts the allocations of one call, over many.
 func allocs(f func()) float64 { return testing.AllocsPerRun(100, f) }
 
-// bytesOf is the bytes that one call allocates, on average over n calls, the least of five rounds, since the
-// runtime's own goroutines add to the count now and again. It is no test to run beside another.
+// bytesOf is the bytes that one call allocates, on average over n calls, the least of five rounds,
+// since the runtime's own goroutines add to the count now and again. It is no test to run beside
+// another.
 func bytesOf(n int, call func()) float64 {
 	call()
 	least := -1.0
@@ -39,8 +40,8 @@ func bytesOf(n int, call func()) float64 {
 	return least
 }
 
-// A read of a text that is in its form allocates nothing, and neither does a judgement of it, a refusal's
-// Valid, or the end of an identifier.
+// A read of a text that is in its form allocates nothing, and neither does a judgement of it, a
+// refusal's Valid, or the end of an identifier.
 func TestAReadOfATextInItsFormAllocatesNothing(t *testing.T) {
 	profile := profileOf(t, identifier.ProfileOptions{Medial: "-"})
 	parser, err := identifier.NewParser(profile, identifier.ParserOptions{})
@@ -83,8 +84,8 @@ func TestAReadOfATextInItsFormAllocatesNothing(t *testing.T) {
 	}
 }
 
-// A refusal is one allocation: the error. One of a text that the form changed holds the value, whose bytes
-// are the value's and no more.
+// A refusal is one allocation: the error. One of a text that the form changed holds the value,
+// whose bytes are the value's and no more.
 func TestARefusalIsOneAllocation(t *testing.T) {
 	parser := identifier.Parser{}
 	tooLong := strings.Repeat("a", 300)
@@ -106,8 +107,9 @@ func TestARefusalIsOneAllocation(t *testing.T) {
 	}
 }
 
-// A text that is kept holds no more than its size: a value, a skeleton and a scope's names are copies of
-// exactly the bytes they hold, and the bytes allocated to make one are within a small multiple of it.
+// A text that is kept holds no more than its size: a value, a skeleton and a scope's names are
+// copies of exactly the bytes they hold, and the bytes allocated to make one are within a small
+// multiple of it.
 func TestATextThatIsKeptHoldsNoMoreThanItsSize(t *testing.T) {
 	u := identifier.Latest()
 	text := strings.Repeat("e\u0301\u00e9\u0430", 20000)
@@ -128,7 +130,8 @@ func TestATextThatIsKeptHoldsNoMoreThanItsSize(t *testing.T) {
 			t.Errorf("%s: %.0f bytes allocated for %d: %.1f times", tc.name, bytes, len(out), got)
 		}
 	}
-	// The names of a scope are copies of exactly their bytes: a name cut from a larger text keeps none of it.
+	// The names of a scope are copies of exactly their bytes: a name cut from a larger text keeps
+	// none of it.
 	big := strings.Repeat("x", 1<<20) + "name" + strings.Repeat("y", 1<<20)
 	scope := u.NewConfusableScope()
 	name := big[1<<20 : 1<<20+4]
@@ -141,8 +144,8 @@ func TestATextThatIsKeptHoldsNoMoreThanItsSize(t *testing.T) {
 	if grown := int64(after.TotalAlloc - before.TotalAlloc); grown > 4096 {
 		t.Errorf("a scope allocated %d bytes for a name of 4", grown)
 	}
-	// The scope keeps the name and the skeleton, and the map's own bookkeeping: what it holds after a collection is
-	// within a small multiple of the bytes of the two, over many names.
+	// The scope keeps the name and the skeleton, and the map's own bookkeeping: what it holds after
+	// a collection is within a small multiple of the bytes of the two, over many names.
 	scope = u.NewConfusableScope()
 	const names = 20000
 	var kept int

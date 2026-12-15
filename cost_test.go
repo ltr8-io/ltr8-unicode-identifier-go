@@ -11,8 +11,8 @@ import (
 	identifier "github.com/ltr8-io/ltr8-unicode-identifier-go"
 )
 
-// A costCase is a question asked of the text that should cost it the most, with the check of its answer: the
-// answer is judged before the time is taken, since a call that gives up early is fast.
+// A costCase is a question asked of the text that should cost it the most, with the check of its
+// answer: the answer is judged before the time is taken, since a call that gives up early is fast.
 type costCase struct {
 	name string
 	text func(n int) string // A text of n characters.
@@ -63,8 +63,8 @@ var costCases = []costCase{
 		return nil
 	}},
 	{"joiners between joining letters (A1)", func(n int) string { return repeat("\u0628\u200c", n/2) + "\u0628" }, func(text string) error {
-		// A joiner is a Continue character of no profile on a host of Unicode 15.0, so each is asked of the
-		// context alone, as a profile would after a Continue character.
+		// A joiner is a Continue character of no profile on a host of Unicode 15.0, so each is
+		// asked of the context alone, as a profile would after a Continue character.
 		for at := 2; at < len(text); at += 5 {
 			if !identifier.JoinerPermitted(text, at) {
 				return fmt.Errorf("the joiner at %d is out of context", at)
@@ -137,10 +137,11 @@ func measure(f func()) (time.Duration, uint64) {
 	return least, bytes
 }
 
-// No question takes more than time in line with the text, and memory as a multiple of its bytes, whatever the
-// text: each is asked of the text that should cost it the most, at two sizes, 16 times apart. The time
-// grows no more than 40 times for a text 16 times larger (n log n gives about 20), and the bytes that a
-// call allocates, which bound its peak, are at most 100 times those of the text.
+// No question takes more than time in line with the text, and memory as a multiple of its bytes,
+// whatever the text: each is asked of the text that should cost it the most, at two sizes, 16 times
+// apart. The time grows no more than 40 times for a text 16 times larger (n log n gives about 20),
+// and the bytes that a call allocates, which bound its peak, are at most 100 times those of the
+// text.
 func TestNoQuestionCostsMoreThanItsText(t *testing.T) {
 	small, large := 1<<12, 1<<16
 	if testing.Short() {
@@ -167,7 +168,8 @@ func TestNoQuestionCostsMoreThanItsText(t *testing.T) {
 	}
 }
 
-// The questions at the default length, at the upper bound and far past it, of the dearest text of each.
+// The questions at the default length, at the upper bound and far past it, of the dearest text of
+// each.
 func BenchmarkDearest(b *testing.B) {
 	for _, c := range costCases {
 		for _, n := range []int{256, 2048, 65536, 1 << 20} {

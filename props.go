@@ -27,8 +27,8 @@ func assigned(r rune) bool { return !unicode.Is(unicode.Cn, r) }
 func isInvalidByte(r rune, size int) bool { return r == utf8.RuneError && size == 1 }
 
 // IsIDStart reports whether r is ID_Start: UAX #31's letters, letter numbers and Other_ID_Start,
-// less Pattern_Syntax and Pattern_White_Space. It is the Go's answer, from `unicode`'s tables, so it
-// is of the Unicode that the Go carries.
+// less Pattern_Syntax and Pattern_White_Space. It is the Go's answer, from `unicode`'s tables, so
+// it is of the Unicode that the Go carries.
 func IsIDStart(r rune) bool {
 	if r < 0x80 {
 		return 'a' <= r|0x20 && r|0x20 <= 'z'
@@ -40,7 +40,8 @@ func IsIDStart(r rune) bool {
 // IsIDContinue reports whether r is ID_Continue: ID_Start, marks that are nonspacing or spacing,
 // decimal numbers, connector punctuation and Other_ID_Continue, less Pattern_Syntax and
 // Pattern_White_Space. It is the Go's answer, from `unicode`'s tables. On a Go of Unicode 15.0
-// U+200C, U+200D, U+30FB and U+FF65 are not ID_Continue, since Other_ID_Continue gained them at 15.1.
+// U+200C, U+200D, U+30FB and U+FF65 are not ID_Continue, since Other_ID_Continue gained them at
+// 15.1.
 func IsIDContinue(r rune) bool {
 	if r < 0x80 {
 		return r >= 0 && (r == '_' || '0' <= r && r <= '9' || 'a' <= r|0x20 && r|0x20 <= 'z')
@@ -56,20 +57,21 @@ func IsIDContinue(r rune) bool {
 // ID_Start character and then ID_Continue characters only (UAX #31, Section 5.1). U+005F is none.
 //
 // The Go has ID_Start, and the characters that UAX #31 takes out of it are a table of the newest
-// Unicode, which the Go's characters share: a character that the Go assigns is in or out as 18.0 has it.
+// Unicode, which the Go's characters share: a character that the Go assigns is in or out as 18.0
+// has it.
 func IsXIDStart(r rune) bool {
 	return IsIDStart(r) && (r < 0x80 || !searchSpans(xidStartLost[:], r))
 }
 
 // IsXIDContinue reports whether r is XID_Continue: ID_Continue where the character's NFKC form is
-// ID_Continue characters only (UAX #31, Section 5.1). On a Go of Unicode 15.0 U+200C, U+200D, U+30FB
-// and U+FF65 are not.
+// ID_Continue characters only (UAX #31, Section 5.1). On a Go of Unicode 15.0 U+200C, U+200D,
+// U+30FB and U+FF65 are not.
 func IsXIDContinue(r rune) bool {
 	return IsIDContinue(r) && (r < 0x80 || !searchSpans(xidContinueLost[:], r))
 }
 
-// IsDefaultIgnorable reports whether r is Default_Ignorable_Code_Point, which holds code points that
-// no version assigns yet, by design. It is the Go's answer, from `unicode`'s tables.
+// IsDefaultIgnorable reports whether r is Default_Ignorable_Code_Point, which holds code points
+// that no version assigns yet, by design. It is the Go's answer, from `unicode`'s tables.
 func IsDefaultIgnorable(r rune) bool {
 	if r >= 0xFFF9 && r <= 0xFFFB || r >= 0x13430 && r <= 0x13440 {
 		return false
@@ -169,10 +171,10 @@ func (c BidiClass) String() string {
 }
 
 // BidiClassOf is the Bidi_Class of r, by DerivedBidiClass.txt of Unicode 18.0 for the code points
-// that the Go's Unicode assigns. One that the Go does not assign, and 18.0 does, has the class of the
-// last @missing line that covers it. Nine characters have the class that their version had, where
-// the Go's Unicode is older than the version that changed it: U+1171E, U+1D6C1, U+1D6FB, U+1D735,
-// U+1D76F and U+1D7A9 before 16.0, and U+1B3A, U+1B3C and U+1B42 before 18.0.
+// that the Go's Unicode assigns. One that the Go does not assign, and 18.0 does, has the class of
+// the last @missing line that covers it. Nine characters have the class that their version had,
+// where the Go's Unicode is older than the version that changed it: U+1171E, U+1D6C1, U+1D6FB,
+// U+1D735, U+1D76F and U+1D7A9 before 16.0, and U+1B3A, U+1B3C and U+1B42 before 18.0.
 func BidiClassOf(r rune) BidiClass {
 	if !valid(r) {
 		return LeftToRight

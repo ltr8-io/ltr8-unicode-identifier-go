@@ -3,10 +3,11 @@ package identifier
 import "errors"
 
 // The values of this package that are named have a text form, which encoding/json and the other
-// encoders of the standard library use: a number would say nothing of a version or a rule. A struct with
-// no exported field would be written as {}, and read from anything, so a Profile, a Parser, a
-// ConfusableScope and a Unicode have a MarshalText and an UnmarshalText of their own: a Unicode's is its
-// version, and the rest answer an error, since each is made of options or of a table and has no text.
+// encoders of the standard library use: a number would say nothing of a version or a rule. A struct
+// with no exported field would be written as {}, and read from anything, so a Profile, a Parser, a
+// ConfusableScope and a Unicode have a MarshalText and an UnmarshalText of their own: a Unicode's
+// is its version, and the rest answer an error, since each is made of options or of a table and has
+// no text.
 //
 // UnmarshalText of every type reads no more than DefaultMaxLength bytes: a longer text is refused
 // before it is read, as a parser refuses one.
@@ -50,7 +51,8 @@ func (v *Version) UnmarshalText(text []byte) error {
 // MarshalText is the version of u, "16.0".
 func (u *Unicode) MarshalText() ([]byte, error) { return u.version.MarshalText() }
 
-// UnmarshalText makes u the Unicode of the version in the text. It is no way to make a Unicode: Of is.
+// UnmarshalText makes u the Unicode of the version in the text. It is no way to make a Unicode: Of
+// is.
 func (u *Unicode) UnmarshalText(text []byte) error {
 	var v Version
 	if err := v.UnmarshalText(text); err != nil {
