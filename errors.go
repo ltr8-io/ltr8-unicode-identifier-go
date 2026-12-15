@@ -6,7 +6,7 @@ import (
 )
 
 // A Rule is why a text is no identifier of a profile, or why a profile is refused. Its zero value
-// is RuleEmpty.
+// is RuleEmpty. A minor version may add a rule, so a switch over a Rule has a default.
 type Rule uint8
 
 // The rules.
@@ -87,7 +87,7 @@ func formatText(f fmt.State, verb rune, text string) {
 }
 
 // A Constraint is the option of a parser that refused a text for its length. Its zero value is
-// MinLength.
+// MinLength. A minor version may add a constraint, so a switch over a Constraint has a default.
 type Constraint uint8
 
 // The constraints.

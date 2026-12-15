@@ -46,6 +46,8 @@ no addition and NFC. `NewProfile` refuses a profile that admits nothing or is am
 | `NOT_IDENTIFIER_CHARACTER` | no set of the profile holds |
 | `MEDIAL_AT_END` | is a medial character that ends the text |
 
+A minor version may add a rule; a caller that matches every rule keeps a default arm.
+
 A byte that is no UTF-8 is refused as a lone surrogate is in the other ports, as
 `NOT_IDENTIFIER_CHARACTER` (or `NOT_START_CHARACTER` at the start), at the first of such bytes and
 before the form is applied. A `*ParseError` holds the rule, the index and `InForm`, and no text.
