@@ -215,9 +215,8 @@ func TestCherokeeIsFoldedToUpperCase(t *testing.T) {
 }
 
 // Script_Extensions of every version: the file's set where it lists the character, and the character's script
-// where it does not; and a code point that the host assigns no character has the script Unknown.
+// where it does not, which is Unknown where the host assigns none.
 func TestScriptExtensionsAgainstTheFiles(t *testing.T) {
-	assigned := hostAssigned(t)
 	long := map[string]string{}
 	for _, r := range readRows(t, "18.0.0", "PropertyValueAliases.txt") {
 		if r.lo < 0 && len(r.fields) >= 3 && r.fields[0] == "sc" {
@@ -249,8 +248,7 @@ func TestScriptExtensionsAgainstTheFiles(t *testing.T) {
 		for r := rune(0); r <= unicode.MaxRune; r++ {
 			var want []string
 			switch {
-			case !assigned[r]:
-				want = []string{"Unknown"}
+			// A set that the version's file lists is the version's, whether the host assigns the character or not.
 			case len(sets[r]) > 0:
 				want = sets[r]
 			default:

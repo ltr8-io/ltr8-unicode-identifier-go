@@ -140,12 +140,12 @@ func hostHas(id uint8) bool {
 }
 
 // extensions is the Script_Extensions of r under u, without the augmentation of UTS #39. A set that
-// ScriptExtensions.txt of the version lists stands, but for a script that no character of the Go's
-// Unicode has, which it leaves out; and a character with no set, or whose set that leaves empty, has
-// its Script alone.
+// ScriptExtensions.txt of the version lists stands, whether the Go assigns the character or not, but for
+// a script that no character of the Go's Unicode has, which it leaves out; and a character with no set,
+// or whose set that leaves empty, has its Script alone, which is Unknown where the Go assigns none.
 func (u *Unicode) extensions(r rune) scriptSet {
 	var set scriptSet
-	if valid(r) && assigned(r) {
+	if valid(r) {
 		table := scxSpans[u.version]
 		i := sort.Search(len(table), func(i int) bool { return table[i].hi >= r })
 		if i < len(table) && table[i].lo <= r {
