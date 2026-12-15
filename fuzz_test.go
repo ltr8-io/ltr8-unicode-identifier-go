@@ -59,9 +59,9 @@ func FuzzRead(f *testing.F) {
 			if form.Apply(text) != value || form.Apply(value) != value || !form.IsNormalized(value) {
 				t.Fatalf("%q: the value %q is not the form of the text, or is not in it", text, value)
 			}
-			// The value is read again by a parser of no least length: a form may make a text
-			// shorter than it.
-			plain, _ := identifier.NewParser(profile, identifier.ParserOptions{})
+			// The value is read again by a parser of no least length and the greatest greatest: a
+			// form may make a text shorter than it, and the parser may have been raised.
+			plain, _ := identifier.NewParser(profile, identifier.ParserOptions{MaxLength: identifier.UpperMaxLength})
 			if again, err := plain.Parse(value); err != nil || again != value {
 				t.Fatalf("%q: the value %q is read again as %q, %v", text, value, again, err)
 			}
