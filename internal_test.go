@@ -153,3 +153,63 @@ func TestOwnFormComposesNothingAcrossABadByte(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// A byte that is part of no character is a character of its own to every form: the text on either
+// side of it is put in the form for itself. norm takes a lead octet of F0 to F7 that begins no
+// character for the first of four, and leaves the mark after it as it was.
+func TestAnOctetOfNoCharacterIsACharacterOfItsOwn(t *testing.T) {
+	forms := map[Normalization]norm.Form{NFC: norm.NFC, NFD: norm.NFD, NFKC: norm.NFKC, NFKD: norm.NFKD}
+	// Characters that a form changes: a singleton, a pair that composes, a compatibility form, a
+	// Hangul pair, a mark out of order and a mark that casefolds.
+	changed := []string{"\u0340", "\u0344", "\u00c5", "\u1e9b\u0323", "a\u0301", "\u1100\u1161", "a\u0323\u0301", "\ufb01", "\u2126"}
+	checked := 0
+	for lead := 0x80; lead <= 0xff; lead++ {
+		for _, c := range changed {
+			for _, before := range []string{"", "d", "d\u0301", "\u1100"} {
+				for _, between := range []string{"", "\x90", "\x90\x80", "\x80\x80\x80"} {
+					text := before + string([]byte{byte(lead)}) + between + c
+					for n, f := range forms {
+						// Each run of well-formed text on its own, and each stray octet as it is.
+						var want strings.Builder
+						run := 0
+						for i := 0; i < len(text); {
+							r, size := utf8.DecodeRuneInString(text[i:])
+							if r == utf8.RuneError && size == 1 {
+								want.WriteString(f.String(text[run:i]))
+								want.WriteByte(text[i])
+								run = i + 1
+							}
+							i += size
+						}
+						want.WriteString(f.String(text[run:]))
+						got := n.Apply(text)
+						if got != want.String() {
+							t.Fatalf("%v of %q is %q, want %q", n, text, got, want.String())
+						}
+						if utf8.ValidString(text) {
+							continue
+						}
+						if n.IsNormalized(text) != (got == text) {
+							t.Fatalf("%v.IsNormalized(%q) is not whether Apply leaves it", n, text)
+						}
+						checked++
+					}
+				}
+			}
+		}
+	}
+	if checked < 10000 {
+		t.Errorf("%d texts", checked)
+	}
+	// The case that was found: NFC of a mark that follows an octet that begins no character.
+	if NFC.IsNormalized("d\xf0\u0340") || NFC.Apply("d\xf0\u0340") != "d\xf0\u0300" {
+		t.Errorf("%q", NFC.Apply("d\xf0\u0340"))
+	}
+	if got := NFKCCasefold.Apply("d\xf0\u0340"); got != "d\xf0\u0300" {
+		t.Errorf("%q", got)
+	}
+	// A well-formed character that follows is judged as it is.
+	if !NFC.IsNormalized("d\xf0\u0300") || !NFD.IsNormalized("\xf0\u0300") {
+		t.Error("a normalized text after an octet of no character is refused")
+	}
+}

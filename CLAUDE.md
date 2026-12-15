@@ -173,9 +173,10 @@ Each is easy to break silently; the test that holds it is named.
   too, and so the own algorithm is the answer for those as well. It takes the pairs that compose
   from a table read from `norm` once, which is held to `norm` for every pair that can compose
   (`TestTheCompositionsAreWhatNormMakes`), and no byte of no UTF-8 is composed across
-  (`TestOwnFormComposesNothingAcrossABadByte`). `NFKC_CASEFOLD` is made from a generated table, not
-  from `golang.org/x/text/cases`, whose fold of the Cherokee is the lower case where Unicode's is
-  the upper (`TestCherokeeIsFoldedToUpperCase`).
+  (`TestOwnFormComposesNothingAcrossABadByte`), nor is any form read past one that begins no
+  character, whatever lead octet it is (`TestAnOctetOfNoCharacterIsACharacterOfItsOwn`).
+  `NFKC_CASEFOLD` is made from a generated table, not from `golang.org/x/text/cases`, whose fold of
+  the Cherokee is the lower case where Unicode's is the upper (`TestCherokeeIsFoldedToUpperCase`).
 - **The levels and scripts of UTS #39 are held on a text of each**: the covering scripts of Han,
   Latin and Armenian included (`TestRestrictionLevelsAndScriptsOfKnownTexts`).
 - **The zero values answer as the host does**: a scope that was never made is of the host's Unicode,

@@ -110,10 +110,53 @@ func asciiCasefold(text string) string {
 	return string(b)
 }
 
-// applyForm is norm's answer, where it cut no run, and the library's own where it did. norm puts
-// U+034F in where it cuts and nowhere else, and no form takes one out, so its answer stands where
-// it holds as many of them as the text does.
+// applyForm puts text in the form. A byte that is part of no character is a character of its own,
+// a starter that composes with nothing and that no mark moves past, so the text is put in the form
+// in the runs of well-formed text between such bytes. norm does not do this: it takes a lead octet
+// of F0 to F7 that begins no character for the first of four octets, and passes the mark after it.
 func applyForm(f norm.Form, text string) string {
+	if utf8.ValidString(text) {
+		return applyRun(f, text)
+	}
+	// out is made when a run changes, and holds the text up to start.
+	var out []byte
+	changed := false
+	start := 0
+	run := func(end int) {
+		got := applyRun(f, text[start:end])
+		if !changed && got == text[start:end] {
+			return
+		}
+		if !changed {
+			changed = true
+			out = append(out, text[:start]...)
+		}
+		out = append(out, got...)
+	}
+	for i := 0; i < len(text); {
+		r, size := utf8.DecodeRuneInString(text[i:])
+		if !isInvalidByte(r, size) {
+			i += size
+			continue
+		}
+		run(i)
+		if changed {
+			out = append(out, text[i])
+		}
+		i++
+		start = i
+	}
+	run(len(text))
+	if !changed {
+		return text
+	}
+	return string(out)
+}
+
+// applyRun is norm's answer, where it cut no run, and the library's own where it did. norm puts
+// U+034F in where it cuts and nowhere else, and no form takes one out, so its answer stands where
+// it holds as many of them as the text does. The text is well formed.
+func applyRun(f norm.Form, text string) string {
 	out := f.String(text)
 	if len(out) == len(text) && out == text || strings.Count(out, cgj) == strings.Count(text, cgj) {
 		return out
