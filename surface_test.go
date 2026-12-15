@@ -169,14 +169,15 @@ func TestThePublicSurface(t *testing.T) {
 
 // A library's runtime dependencies are of the ltr8 family alone, but for golang.org/x/text, which
 // the standard library has no normalization for: no source imports another module, go.mod requires
-// that one and nothing else, and no source imports it but for its normalization.
-func TestTheOnlyDependencyIsNormalization(t *testing.T) {
+// ltr8-unicode-units v1.0.0 and that one and nothing else, and no source imports the second but
+// for its normalization.
+func TestTheDependenciesAreTheFamilyAndNormalization(t *testing.T) {
 	fset := token.NewFileSet()
 	matches, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	imports := map[string]bool{}
+	imports, counting := map[string]bool{}, map[string]bool{}
 	for _, name := range matches {
 		file, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
 		if err != nil {
@@ -186,11 +187,14 @@ func TestTheOnlyDependencyIsNormalization(t *testing.T) {
 			path, _ := strconv.Unquote(spec.Path.Value)
 			first, _, _ := strings.Cut(path, "/")
 			if strings.Contains(first, ".") && path != "ltr8.io/unicode-identifier" &&
-				path != "golang.org/x/text/unicode/norm" {
+				path != "ltr8.io/unicode-units" && path != "golang.org/x/text/unicode/norm" {
 				t.Errorf("%s imports %s", name, path)
 			}
 			if path == "golang.org/x/text/unicode/norm" {
 				imports[name] = true
+			}
+			if path == "ltr8.io/unicode-units" {
+				counting[name] = true
 			}
 			if (path == "unsafe" || path == "reflect") && !strings.HasSuffix(name, "_test.go") {
 				t.Errorf("%s imports %s", name, path)
@@ -200,6 +204,9 @@ func TestTheOnlyDependencyIsNormalization(t *testing.T) {
 	if len(imports) == 0 {
 		t.Error("nothing imports the normalization")
 	}
+	if !counting["parser.go"] || len(counting) != 1 {
+		t.Errorf("the library's files that import ltr8-unicode-units are %v, want parser.go alone", counting)
+	}
 	mod, err := os.ReadFile("go.mod")
 	if err != nil {
 		t.Fatal(err)
@@ -207,14 +214,16 @@ func TestTheOnlyDependencyIsNormalization(t *testing.T) {
 	var requires []string
 	for _, line := range strings.Split(string(mod), "\n") {
 		if strings.HasPrefix(line, "require ") || strings.HasPrefix(line, "\tgolang.org") || strings.HasPrefix(line, "\tgithub") {
-			requires = append(requires, strings.Fields(line)[len(strings.Fields(line))-2])
+			requires = append(requires, strings.Join(strings.Fields(line)[len(strings.Fields(line))-2:], " "))
 		}
 		if strings.HasPrefix(line, "replace") {
 			t.Errorf("go.mod replaces: %s", line)
 		}
 	}
-	if !slices.Equal(requires, []string{"golang.org/x/text"}) {
-		t.Errorf("go.mod requires %v, want golang.org/x/text alone:\n%s", requires, mod)
+	// golang.org/x/text is the one version that go.sum holds; ltr8-unicode-units is at its first.
+	if len(requires) != 2 || !strings.HasPrefix(requires[0], "golang.org/x/text v") ||
+		requires[1] != "ltr8.io/unicode-units v1.0.0" {
+		t.Errorf("go.mod requires %q, want golang.org/x/text and ltr8.io/unicode-units v1.0.0:\n%s", requires, mod)
 	}
 	if !strings.Contains(string(mod), "\ngo 1.26.0\n") {
 		t.Errorf("go.mod does not name the oldest Go that the library needs, 1.26.0:\n%s", mod)

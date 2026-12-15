@@ -106,7 +106,7 @@ What turns on Unicode follows the Go that builds the program, and no version is 
 |---|---|
 | `ID_Start`, `ID_Continue`, `Default_Ignorable_Code_Point`, `White_Space`, `Pattern_White_Space`, `General_Category` | the Go's `unicode` tables |
 | `XID_Start`, `XID_Continue` | the Go's `ID`, less the characters UAX #31 takes out of it, a generated table |
-| the forms NFC, NFD, NFKC, NFKD | `golang.org/x/text/unicode/norm`, the one dependency; the library's own for a run that `norm` cuts |
+| the forms NFC, NFD, NFKC, NFKD | `golang.org/x/text/unicode/norm`, one of the two dependencies; the library's own for a run that `norm` cuts |
 | `Script` | a table of 18.0, narrowed by the characters the Go assigns, so that one it does not assign is Unknown |
 | `Script_Extensions`, `Identifier_Status`, the confusables | generated tables, of each version from 15.0 to 18.0, kept narrow by the characters the Go assigns |
 | `Joining_Type`, `Bidi_Class`, `Virama`, `NFKC_Casefold` | generated tables |
@@ -119,7 +119,8 @@ and run on 1.27.
 
 ## Lengths
 
-A parser holds a text to a length in bytes, judged before any byte is read. A caller can raise it:
+A parser holds a text to a length in code points, judged before the text is parsed. A caller can
+raise it:
 
 | Limit | Default | Upper bound |
 |---|---:|---:|
@@ -128,6 +129,13 @@ A parser holds a text to a length in bytes, judged before any byte is read. A ca
 
 A length outside the bounds is an `*OptionError`. The other questions take a text of any size.
 
+A character counts one however many bytes it has, and each maximal subpart of bytes that is no UTF-8
+(`E2 82`, `F0 9F 98`) counts one (section 3.9 of the Unicode Standard). The length is of the text as
+it is given, before the form is applied: `e` and U+0301 are two. A text of no more bytes than the
+limit is not counted, one of more than four times it is refused unread, and one between is counted
+no further than the limit needs. A refusal for a length is a `*ConstraintError`, which holds the
+option and its limit, and says `code points`. The upper bound in bytes is up to 8,192.
+
 ## Cost
 
 Measured on an Apple M3 Max with Go 1.27.5, by `go test -run '^$' -bench .`. A row checks the
@@ -135,14 +143,13 @@ answer of what it times before the clock.
 
 | Call | Text | Time | Allocated |
 |---|---|---:|---|
-| `Parse` | 16 bytes of ASCII | 148 ns | none |
-| `Parse` | 256 bytes of ASCII, the default limit | 1.9 us | none |
-| `Parse` | 2,048 bytes of accented letters, the upper bound | 34 us | none |
-| `Parse` | 2,040 bytes to be composed | 69 us | 4 KB, 3 times |
-| `Parse`, NFKC | 85 times U+FDFA, 255 bytes, refused for a character | 30 us | 12 KB |
-| `Parse`, NFKC | 682 times U+FDFA, 2,046 bytes, refused for a character | 236 us | 135 KB, 13 times |
-| `Parse`, NFKC_CASEFOLD | "a" and 511 times U+16127, 2,045 bytes | 262 us | 153 KB, 23 times |
-| `Parse`, NFKC_CASEFOLD | "a" and 1,023 times U+0344, 2,047 bytes, the dearest in time | 334 us | 112 KB |
+| `Parse` | 16 code points of ASCII | 147 ns | none |
+| `Parse` | 256 code points of ASCII, the default limit | 1.9 us | none |
+| `Parse` | 2,048 accented letters (4,096 bytes), the upper bound | 75 us | none |
+| `Parse` | 2,048 code points (6,144 bytes) to be composed | 109 us | 5.7 KB, 3 times |
+| `Parse`, NFKC | 256 times U+FDFA (768 bytes), refused for a character | 88 us | 42 KB, 11 times |
+| `Parse`, NFKC | 2,048 times U+FDFA (6,144 bytes), refused for a character | 702 us | 394 KB, 13 times |
+| `Parse`, NFKC_CASEFOLD | "a" and 2,047 times U+16127 (8,189 bytes), the dearest in time | 1.05 ms | 625 KB, 23 times |
 | `IsXIDContinue` | one code point | 25 ns | none |
 | `ScriptExtensions` | one code point | 47 ns | none |
 
@@ -173,10 +180,11 @@ multiple of the text's bytes, which is the same on every run
 | `FirstCollision` | names of 3 bytes, 4.2 million allocations for 1 MB | 117 | not measured | the same | 69 | not measured |
 
 The most that any of them allocates is 83.5 times the bytes of its text, by `Skeleton` of a run
-of U+16127. `Parse` is bounded by its length, 2,048 bytes. The dearest text for it in time is
-"a" and 1,023 of U+0344 under NFKC_CASEFOLD, which takes about 330 us on Go 1.27 and U+0390 about
-380 us on 1.26, and "a" and a run of U+0F81, 310 and 350 us. The U+0344 call allocates about
-112 KB. The most that `Parse` allocates is 75 times its bytes, about 150 KB, for a run of U+16127.
+of U+16127. `Parse` is bounded by its length, 2,048 code points, which are up to 8,192 bytes. The
+dearest text for it in time is "a" and 2,047 of U+16127 under NFKC_CASEFOLD, which takes about
+1.05 ms on Go 1.27 and allocates about 625 KB, 76.3 times its bytes and the most that `Parse`
+allocates. On 1.26 the same text takes about 0.1 ms, and the dearest is "a" and a run of U+0F81,
+about 1.0 ms and 382 KB.
 
 The dearest run in memory is one that `norm` cuts. Those are the characters of class 0 that compose
 backward, 101 on 17.0 and 80 on 15.0, and U+0F81. `TestNoRunThatNormCutsCostsMoreThanItsText` tries
@@ -220,7 +228,9 @@ functions and methods once:
 
 ## Requirements
 
-Go 1.26.0 or later. One dependency: `golang.org/x/text`, for normalization.
+Go 1.26.0 or later. Two dependencies: `ltr8.io/unicode-units` v1.0.0, of the ltr8 family, which
+counts a parser's lengths in code points and finds where a text is no UTF-8; and
+`golang.org/x/text`, for normalization.
 
 ## Building
 

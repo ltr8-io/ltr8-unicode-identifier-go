@@ -225,8 +225,8 @@ func TestTheMessageOfALengthSaysWhatItCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for text, want := range map[string]string{
-		"ab":     "identifier: the text is shorter than 3 bytes of UTF-8",
-		"abcdef": "identifier: the text is longer than 5 bytes of UTF-8",
+		"ab":     "identifier: the text is shorter than 3 code points",
+		"abcdef": "identifier: the text is longer than 5 code points",
 	} {
 		if _, err := p.Parse(text); err == nil || err.Error() != want {
 			t.Errorf("Parse(%q) = %v, want %q", text, err, want)

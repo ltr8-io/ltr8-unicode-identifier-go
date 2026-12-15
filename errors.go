@@ -162,8 +162,7 @@ func (e *ParseError) Format(f fmt.State, verb rune) { formatText(f, verb, e.Erro
 
 // A ConstraintError is the refusal of a text for its length, which the parser declines whatever the
 // text holds: `1` under a MinLength of 2 is refused for its length. It is what Parse answers, the
-// *ConstraintError itself and never wrapped. The length is in bytes of UTF-8, as the text is
-// stored.
+// *ConstraintError itself and never wrapped. The length is in code points.
 type ConstraintError struct {
 	// Constraint is the option that was broken.
 	Constraint Constraint
@@ -171,12 +170,12 @@ type ConstraintError struct {
 	Limit int
 }
 
-// Error says which length refused the text, and that it is in bytes of UTF-8.
+// Error says which length refused the text, the limit, and that it is in code points.
 func (e *ConstraintError) Error() string {
 	if e.Constraint == MinLength {
-		return "identifier: the text is shorter than " + itoa(e.Limit) + " bytes of UTF-8"
+		return "identifier: the text is shorter than " + itoa(e.Limit) + " code points"
 	}
-	return "identifier: the text is longer than " + itoa(e.Limit) + " bytes of UTF-8"
+	return "identifier: the text is longer than " + itoa(e.Limit) + " code points"
 }
 
 // Format writes Error for every verb.

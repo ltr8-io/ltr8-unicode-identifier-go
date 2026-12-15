@@ -3,6 +3,7 @@
 package identifier_test
 
 import (
+	"fmt"
 	"runtime/debug"
 	"strings"
 	"syscall"
@@ -46,20 +47,22 @@ func refuses(t *testing.T, name string, f func()) {
 	f()
 }
 
-// A text that the length refuses is refused before a byte of it is read: every text here is of
-// memory that faults, so a scan before the judgement is a failed test and no crash.
-func TestNoTextThatTheLengthRefusesIsRead(t *testing.T) {
+// A text that the length refuses by its size is refused before a byte of it is read: a text of
+// more than four times the limit in bytes, which has more than the limit in code points however its
+// bytes are made, and one of fewer bytes than the least. Every text here is of memory that faults,
+// so a scan before the judgement is a failed test and no crash.
+func TestNoTextThatTheLengthRefusesBySizeIsRead(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		n          int
 		options    identifier.ParserOptions
 		constraint identifier.Constraint
 	}{
-		{"past the default", 257, identifier.ParserOptions{}, identifier.MaxLength},
+		{"past four times the default", 1025, identifier.ParserOptions{}, identifier.MaxLength},
 		{"far past the default", 1 << 24, identifier.ParserOptions{}, identifier.MaxLength},
-		{"past a maximum", 9, identifier.ParserOptions{MaxLength: 8}, identifier.MaxLength},
-		{"past the upper bound", 2049, identifier.ParserOptions{MaxLength: 2048}, identifier.MaxLength},
-		{"past the default, a least set", 257, identifier.ParserOptions{MinLength: 8}, identifier.MaxLength},
+		{"past four times a maximum", 33, identifier.ParserOptions{MaxLength: 8}, identifier.MaxLength},
+		{"past four times the upper bound", 8193, identifier.ParserOptions{MaxLength: 2048}, identifier.MaxLength},
+		{"past the default, a least set", 1025, identifier.ParserOptions{MinLength: 8}, identifier.MaxLength},
 		{"below a least", 7, identifier.ParserOptions{MinLength: 8, MaxLength: 64}, identifier.MinLength},
 		{"below a least, of one", 1, identifier.ParserOptions{MinLength: 2}, identifier.MinLength},
 	} {
@@ -84,6 +87,33 @@ func TestNoTextThatTheLengthRefusesIsRead(t *testing.T) {
 					}
 				})
 			}
+		})
+	}
+}
+
+// A text between the limit and four times it in bytes is counted, and no further than the limit
+// needs: its first characters are readable and the memory after them faults, so a count to the end
+// is a failed test and no crash. The characters are of one to four bytes.
+func TestALengthIsCountedNoFurtherThanTheLimitNeeds(t *testing.T) {
+	for _, character := range []string{"a", "\u00e9", "\u4e00", "\U00020000"} {
+		t.Run(fmt.Sprintf("%U", []rune(character)[0]), func(t *testing.T) {
+			debug.SetPanicOnFault(true)
+			t.Cleanup(func() { debug.SetPanicOnFault(false) })
+			// 257 characters are the limit and one more, and the next page is not readable. The
+			// text is of at most four times the limit in bytes, so its size settles nothing.
+			prefix := strings.Repeat(character, 255) + "aa"
+			text := guardedText(t, prefix, 4*256)
+			parser, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{})
+			must(t, err)
+			refuses(t, "Parse", func() {
+				_, err := parser.Parse(text)
+				if c, ok := err.(*identifier.ConstraintError); !ok || c.Constraint != identifier.MaxLength {
+					t.Errorf("Parse: %v, want a refusal by %s", err, identifier.MaxLength)
+				}
+				if parser.Valid(text) {
+					t.Error("Valid")
+				}
+			})
 		})
 	}
 }

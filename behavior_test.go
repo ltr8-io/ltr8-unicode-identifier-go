@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -279,7 +280,7 @@ func TestARefusalHoldsNoCharacterOfTheText(t *testing.T) {
 		"a--b":                  "identifier: the medial character follows another at byte 2",
 		"a\xff":                 "identifier: the character is no identifier character at byte 1",
 		"\xff":                  "identifier: the character cannot start an identifier at byte 0",
-		strings.Repeat("a", 65): "identifier: the text is longer than 64 bytes of UTF-8",
+		strings.Repeat("a", 65): "identifier: the text is longer than 64 code points",
 	}
 	for text, message := range want {
 		_, err := p.Parse(text)
@@ -602,6 +603,124 @@ func TestIdentifierEndStopsBeforeAMedialThatNothingFollows(t *testing.T) {
 	} {
 		if got := p.IdentifierEnd(tc.text, 0); got != tc.want {
 			t.Errorf("IdentifierEnd(%q) = %d, want %d", tc.text, got, tc.want)
+		}
+	}
+}
+
+// A length is in code points: at the limit, one under and one over, a character of one to four
+// bytes counts one, and so does each maximal subpart of bytes that are no UTF-8, whose first byte
+// is refused for its place and never for its length until the limit is past.
+func TestALengthIsInCodePoints(t *testing.T) {
+	const limit = 16
+	p, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MaxLength: limit})
+	must(t, err)
+	least, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MinLength: limit, MaxLength: limit})
+	must(t, err)
+	const none = identifier.Constraint(255)
+	constraintOf := func(text string, p identifier.Parser) identifier.Constraint {
+		t.Helper()
+		_, err := p.Parse(text)
+		var ce *identifier.ConstraintError
+		if !errors.As(err, &ce) {
+			return none
+		}
+		return ce.Constraint
+	}
+	for _, character := range []string{"a", "\u00e9", "\u4e00", "\U00020000"} {
+		for n, want := range map[int]identifier.Constraint{limit - 1: identifier.MinLength, limit: none, limit + 1: identifier.MaxLength} {
+			text := strings.Repeat(character, n)
+			if got := constraintOf(text, p); n == limit+1 != (got == identifier.MaxLength) {
+				t.Errorf("%U x %d: max, got %v", []rune(character)[0], n, got)
+			}
+			if got := constraintOf(text, least); got != want {
+				t.Errorf("%U x %d: min and max, got %v, want %v", []rune(character)[0], n, got, want)
+			}
+		}
+	}
+	for _, subpart := range []string{"\xe2\x82", "\xf0\x9f\x98", "\xf0\x9f", "\x80", "\xff"} {
+		for n, want := range map[int]identifier.Constraint{limit - 1: identifier.MinLength, limit: none, limit + 1: identifier.MaxLength} {
+			// Each subpart is one, and the one before `a` makes the fault at byte 1.
+			text := "a" + strings.Repeat(subpart, n-1)
+			got := constraintOf(text, least)
+			if got != want {
+				t.Errorf("%q x %d: got %v, want %v", subpart, n, got, want)
+			}
+			if got == none {
+				var pe *identifier.ParseError
+				if _, err := least.Parse(text); !errors.As(err, &pe) || pe.Rule != identifier.RuleNotIdentifierCharacter || pe.Index != 1 {
+					t.Errorf("%q x %d: %v", subpart, n, err)
+				}
+			}
+		}
+	}
+	// The length is of the text as given, before the form: `e` and U+0301 are two, and the one
+	// that NFC makes of them is one.
+	one, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MaxLength: 1})
+	must(t, err)
+	if got := constraintOf("e\u0301", one); got != identifier.MaxLength {
+		t.Errorf("e and U+0301 under 1: %v", got)
+	}
+	if _, err := one.Parse("\u00e9"); err != nil {
+		t.Error(err)
+	}
+}
+
+// No refusal holds a character or a byte of the text, written or escaped, by any verb: each path
+// refuses at a character beyond ASCII, at bytes that are no UTF-8, or for a length.
+func TestNoRefusalHoldsACharacterOfTheTextWrittenOrEscaped(t *testing.T) {
+	secret := "\u00e9\u5bc6\U0001F9E8"
+	parsers := map[string]identifier.ParserOptions{
+		"default": {},
+		"least":   {MinLength: 60, MaxLength: 80},
+		"most":    {MaxLength: 4},
+	}
+	texts := []string{
+		"1" + secret, "a" + secret, "a" + secret + "-", "e\u0301" + secret + "-", "\u00e9",
+		strings.Repeat(secret, 30), "a\xe2\x82", "a\xf0\x9f\x98x", "\xc3(", "a\xff", "\xed\xa0\x80",
+	}
+	var errs []error
+	for _, form := range []identifier.Normalization{identifier.NFC, identifier.NFKC, identifier.NoNormalization} {
+		profile := profileOf(t, identifier.ProfileOptions{Normalization: form, Medial: "-"})
+		for _, options := range parsers {
+			p, err := identifier.NewParser(profile, options)
+			must(t, err)
+			for _, text := range texts {
+				if _, err := p.Parse(text); err != nil {
+					errs = append(errs, err)
+				}
+			}
+		}
+		for _, text := range texts {
+			if v, ok := profile.Violation(text); ok {
+				errs = append(errs, fmt.Errorf("%v", v), fmt.Errorf("%+v", v), fmt.Errorf("%s", fmt.Sprintf("%#v", v)))
+			}
+		}
+	}
+	if len(errs) < 60 {
+		t.Fatalf("only %d refusals", len(errs))
+	}
+	forms := map[string][]string{}
+	for _, r := range secret + "\u0301" {
+		forms[string(r)] = []string{string(r), fmt.Sprintf("%U", r), fmt.Sprintf("\\u%04x", r), fmt.Sprintf("\\u%04X", r),
+			fmt.Sprintf("\\U%08x", r), strconv.QuoteToASCII(string(r)), fmt.Sprintf("%x", string(r)), fmt.Sprintf("%X", string(r)),
+			fmt.Sprintf("%04X", r), fmt.Sprintf("%04x", r)}
+	}
+	for _, b := range []string{"\\xe2", "\\x82", "\\xf0", "\\x9f", "\\x98", "\\xff", "\\xc3", "\\xed", "\\xa0", "0xff", "0xE2", "E2 82"} {
+		forms[b] = []string{b}
+	}
+	for _, err := range errs {
+		for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q"} {
+			out := fmt.Sprintf(verb, err)
+			if !utf8.ValidString(out) {
+				t.Errorf("%s: no UTF-8", verb)
+			}
+			for what, spellings := range forms {
+				for _, spelling := range spellings {
+					if strings.Contains(out, spelling) {
+						t.Errorf("%s of %T holds %q (%q): %s", verb, err, what, spelling, out)
+					}
+				}
+			}
 		}
 	}
 }
