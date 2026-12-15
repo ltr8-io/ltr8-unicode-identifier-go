@@ -220,6 +220,8 @@ Each is easy to break silently; the test that holds it is named.
   what it counts (`TestTheMessageOfALengthSaysWhatItCounts`).
 - **The halves of a pair that a form or a skeleton brings together stay two**, six bytes, as the
   hub's `docs/differences.md` says (`TestHalvesOfAPairThatComeTogetherStayApart`).
+- **U+11A7 is no trailing consonant**: a syllable keeps it after it, in a run that `norm` cuts and
+  in one it does not (`TestAHangulSyllableKeepsU11A7AfterItInARunNormCuts`).
 - **A scope never reports a name as a look-alike of itself**, keeps the first name of a skeleton
   and as many names as there are skeletons (`TestALookAlikeIsAnotherName`). A version is read from
   its whole text: `"16"` is no version (`TestAVersionIsReadFromItsWholeText`).
@@ -247,6 +249,10 @@ Each is easy to break silently; the test that holds it is named.
   The run that `norm` cuts is searched for: every character of class 0 that composes backward and
   U+0F81, after four kinds of starter, under each form
   (`TestNoRunThatNormCutsCostsMoreThanItsText`).
+  `TestSearchTheDearestText` is the search for the README's table of the dearest text of each
+  question: a person runs it with `LTR8_SEARCH=1`, since it reads a clock, and it fails where a text
+  is dearer than the README says. `LTR8_SEARCH=memory` runs the search for bytes alone, which is
+  quick; `LTR8_QUESTION=` names the questions.
 - **A code point that is out of range answers false or Unknown and never panics**, and an index that
   is outside a text panics (`TestOutOfRange`).
 - **Every read agrees with the others for any bytes and any options**: a parse and a `Valid`, a

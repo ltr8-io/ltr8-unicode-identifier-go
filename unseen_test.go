@@ -334,3 +334,18 @@ func TestHalvesOfAPairThatComeTogetherStayApart(t *testing.T) {
 		}
 	}
 }
+
+// U+11A7 stands one before the trailing consonants of Hangul and is no trailing consonant. A
+// syllable with no trailing consonant and U+11A7 after it keep both, in a run that norm cuts as
+// well as in one it does not.
+func TestAHangulSyllableKeepsU11A7AfterItInARunNormCuts(t *testing.T) {
+	for _, run := range []string{"", strings.Repeat("\U00016127", 40), strings.Repeat("\u0301", 40)} {
+		text := "\uac00\u11a7" + run
+		for _, form := range []identifier.Normalization{identifier.NFC, identifier.NFKC, identifier.NFKCCasefold} {
+			got := form.Apply(text)
+			if !strings.HasPrefix(got, "\uac00\u11a7") {
+				t.Errorf("%v of a syllable, U+11A7 and %d bytes of a run: % x", form, len(run), got[:min(len(got), 12)])
+			}
+		}
+	}
+}

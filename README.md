@@ -140,31 +140,51 @@ answer of what it times before the clock.
 | `Parse`, NFKC | 85 times U+FDFA, 255 bytes, refused for a character | 30 us | 12 KB |
 | `Parse`, NFKC | 682 times U+FDFA, 2,046 bytes, refused for a character | 236 us | 135 KB, 13 times |
 | `Parse`, NFKC_CASEFOLD | "a" and 511 times U+16127, 2,045 bytes | 262 us | 153 KB, 23 times |
+| `Parse`, NFKC_CASEFOLD | "a" and 1,023 times U+0344, 2,047 bytes, the dearest in time | 334 us | 150 KB |
 | `IsXIDContinue` | one code point | 25 ns | none |
 | `ScriptExtensions` | one code point | 47 ns | none |
 
-The dearest texts of the other questions, from `BenchmarkDearest`, at 1,048,576 characters. Time
-is in line with the text, and the memory a call allocates is a multiple of its bytes, which is at
-most 100 whichever the text (`TestNoQuestionCostsMoreThanItsText`):
+The dearest text of each of the other questions is found by `TestSearchTheDearestText`, which a
+person runs (`LTR8_SEARCH=1`, about 25 minutes a Go) and which `go test` alone does not. It asks
+each question of "a" and a run of every character that a Go assigns, at 2,048 characters. It asks
+the 200 dearest of them again at 65,536 and the 24 dearest of those at a million. It asks every
+character once for the bytes the call allocates, and the three dearest again at 262,144
+characters. It fails where it finds a text dearer than the table says, by a fifth in time or a
+twentieth in memory. The time is per megabyte of text, on an Apple M3 Max, and the memory is a
+multiple of the text's bytes, which is the same on every run
+(`TestNoQuestionCostsMoreThanItsText` holds it to 100):
 
-| Question | Text | Time per MB of text | Memory as a multiple of the text's bytes |
-|---|---|---:|---:|
-| `NFKCCasefold.Apply` | "a" and a run of U+16127, which composes backward | 112 ms | 76 |
-| `NFKCCasefold.Apply` | "a" and a run of U+0F81 | 109 ms | 65 |
-| `NFKC.Apply` | U+FDFA, 18 characters out of each | 115 ms | 69 |
-| `FirstCollision` | names of 3 bytes, 4.2 million allocations for 1 MB | 117 ms | 69 |
-| `NFKCCasefold.Apply` | a run of marks to reorder | 57 ms | 33 |
-| `NFC.Apply` | a run of marks to reorder | 26 ms | 17 |
-| `Skeleton` | characters of many expansions | 24 ms | 17 |
-| `RestrictionLevel`, `Scripts` | many different Han characters | 12 ms | none |
-| `JoinerPermitted` | a joiner after a run of marks | 20 ms | none |
+| Question | Dearest in time | ms a MB, Go 1.27 | Go 1.26 | Dearest in memory | Times the bytes, 1.27 | 1.26 |
+|---|---|---:|---:|---|---:|---:|
+| `Skeleton` | a run of U+1F93 on 1.27, U+1F94 on 1.26 | 138 | 156 | a run of U+16127 | 83.5 | 65.2, U+0F75 |
+| `RestrictionLevel` | a run of U+00B7 on 1.27, U+0965 on 1.26 | 65.5 | 56.7 | none | none | none |
+| `Scripts` | the same | 63 | 55.7 | none | none | none |
+| `RestrictedCharacter` | a run of U+5B13 on 1.27, U+AC07 on 1.26 | 5.7 | 6 | none | none | none |
+| `Profile.Violation` | a run of U+16127 on 1.27, U+0F81 on 1.26 | 69.5 | 66.3 | a run of U+0F81 | 34.1 | 34.1 |
+| `NFC.Apply` | a run of U+16127 on 1.27, U+0344 on 1.26 | 58.7 | 70.5 | a run of U+0F81 | 34.1 | 34.1 |
+| `NFD.Apply` | a run of U+0F81 | 51 | 63.3 | U+16127 on 1.27, U+0F81 on 1.26 | 36.9 | 34.1 |
+| `NFKC.Apply` | a run of U+FDFA, 18 characters out of each | 121 | 133.3 | the same | 66.5 | 66.5 |
+| `NFKD.Apply` | the same | 111.3 | 125.7 | the same | 66.5 | 66.5 |
+| `NFKCCasefold.Apply` | a run of U+1FAF on 1.27, U+1F8E on 1.26 | 122.3 | 150.3 | a run of U+16127 on 1.27, U+0F81 on 1.26 | 75.7 | 65.2 |
+| `IdentifierEnd` | a run of U+0387 | 38 | 38 | none | none | none |
+| `JoinerPermitted` | a run of U+20D4 | 18.3 | 18.3 | none | none | none |
+| `FirstCollision` | names of 3 bytes, 4.2 million allocations for 1 MB | 117 | not measured | the same | 69 | not measured |
 
-The dearest text is a run that `norm` cuts: of the characters of class 0 that compose backward,
-101 on 17.0 and 80 on 15.0, and U+0F81, `TestNoRunThatNormCutsCostsMoreThanItsText` tries each
-after four starters under every form, at 1,024 characters, and the dearest of them in memory is
-NFKC_CASEFOLD of "a" and a run of U+16126 or U+16127, 86 times its bytes in 24 allocations, or 66
-times, of U+0F73, on 15.0. The first read of such a run makes a table of 961 pairs from `norm`, in
-about 10 ms, once.
+The most that any of them allocates is 83.5 times the bytes of its text, by `Skeleton` of a run
+of U+16127. `Parse` is bounded by its length, 2,048 bytes. The dearest text for it in time is
+"a" and 1,023 of U+0344 under NFKC_CASEFOLD, which takes about 330 us on Go 1.27 and U+0390 about
+380 us on 1.26, and "a" and a run of U+0F81, 310 and 350 us. It allocates at most 75 times its
+bytes, which is 150 KB.
+
+The dearest run in memory is one that `norm` cuts. Those are the characters of class 0 that compose
+backward, 101 on 17.0 and 80 on 15.0, and U+0F81. `TestNoRunThatNormCutsCostsMoreThanItsText` tries
+each after four starters under every form, at 1,024 characters. The dearest of them is NFKC_CASEFOLD
+of "a" and a run of U+16126 or U+16127, 86 times its bytes in 24 allocations, and on 15.0 NFC of
+U+0F73 at 66 times.
+
+The first read of such a run makes a table of 961 pairs from `norm`, once. It takes about 10 ms,
+and allocates about 0.8 MB in 3,600 allocations.
+
 A program carries what it uses alone. Sizes of the section sums of a stripped macOS binary, over
 a program that does nothing; "every question" is a program that calls each of the library's
 functions and methods once:

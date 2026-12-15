@@ -60,6 +60,10 @@ jobs:
       - name: Test
         run: go test ./...
 
+      # A Unicode that decoding changed for every other would be a data race.
+      - name: Test of decoding into a Unicode, with the race detector
+        run: go test -race -run 'TestDecodingIntoAUnicodeChangesNoOther' .
+
       # By default Go may spend a minute on shortening one text, and the run would ask little else.
       - name: Fuzz
         run: go test -run '^$' -fuzz FuzzRead -fuzztime 30s -fuzzminimizetime 10x .
