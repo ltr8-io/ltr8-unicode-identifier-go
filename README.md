@@ -140,7 +140,7 @@ answer of what it times before the clock.
 | `Parse`, NFKC | 85 times U+FDFA, 255 bytes, refused for a character | 30 us | 12 KB |
 | `Parse`, NFKC | 682 times U+FDFA, 2,046 bytes, refused for a character | 236 us | 135 KB, 13 times |
 | `Parse`, NFKC_CASEFOLD | "a" and 511 times U+16127, 2,045 bytes | 262 us | 153 KB, 23 times |
-| `Parse`, NFKC_CASEFOLD | "a" and 1,023 times U+0344, 2,047 bytes, the dearest in time | 334 us | 150 KB |
+| `Parse`, NFKC_CASEFOLD | "a" and 1,023 times U+0344, 2,047 bytes, the dearest in time | 334 us | 112 KB |
 | `IsXIDContinue` | one code point | 25 ns | none |
 | `ScriptExtensions` | one code point | 47 ns | none |
 
@@ -173,14 +173,15 @@ multiple of the text's bytes, which is the same on every run
 The most that any of them allocates is 83.5 times the bytes of its text, by `Skeleton` of a run
 of U+16127. `Parse` is bounded by its length, 2,048 bytes. The dearest text for it in time is
 "a" and 1,023 of U+0344 under NFKC_CASEFOLD, which takes about 330 us on Go 1.27 and U+0390 about
-380 us on 1.26, and "a" and a run of U+0F81, 310 and 350 us. It allocates at most 75 times its
-bytes, which is 150 KB.
+380 us on 1.26, and "a" and a run of U+0F81, 310 and 350 us. The U+0344 call allocates about
+112 KB. The most that `Parse` allocates is 75 times its bytes, about 150 KB, for a run of U+16127.
 
 The dearest run in memory is one that `norm` cuts. Those are the characters of class 0 that compose
 backward, 101 on 17.0 and 80 on 15.0, and U+0F81. `TestNoRunThatNormCutsCostsMoreThanItsText` tries
 each after four starters under every form, at 1,024 characters. The dearest of them is NFKC_CASEFOLD
-of "a" and a run of U+16126 or U+16127, 86 times its bytes in 24 allocations, and on 15.0 NFC of
-U+0F73 at 66 times.
+of "a" and 1,024 of U+16126 or U+16127, 86 times its bytes in 24 allocations at that length, and on
+15.0 NFC of U+0F73 at 66 times. The 83.5 above is per megabyte of text, where the fixed part of
+a call counts for less, so the two figures are of different lengths and do not disagree.
 
 The first read of such a run makes a table of 961 pairs from `norm`, once. It takes about 10 ms,
 and allocates about 0.8 MB in 3,600 allocations.
