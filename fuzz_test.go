@@ -87,11 +87,17 @@ func FuzzRead(f *testing.F) {
 					t.Fatalf("%q: a rule %v", text, pe.Rule)
 				}
 			case errors.As(err, &ce):
-				if n := len(text); ce.Constraint == identifier.MaxLength && n <= ce.Limit || ce.Constraint == identifier.MinLength && n >= ce.Limit {
+				if n := codePoints(text); ce.Constraint == identifier.MaxLength && n <= ce.Limit || ce.Constraint == identifier.MinLength && n >= ce.Limit {
 					t.Fatalf("%q: refused for its length by %v", text, ce)
 				}
 			default:
 				t.Fatalf("%q: %v", text, err)
+			}
+			if ce == nil {
+				// A text that no length refuses is of a length that the parser admits.
+				if n := codePoints(text); n < parser.MinLength() || n > parser.MaxLength() {
+					t.Fatalf("%q: of %d code points, and refused for no length", text, n)
+				}
 			}
 			for _, verb := range []string{err.Error()} {
 				if !utf8.ValidString(verb) {
@@ -101,7 +107,7 @@ func FuzzRead(f *testing.F) {
 		}
 		// A violation of a text in its form agrees with the parser where the text is within the
 		// lengths.
-		if len(text) <= identifier.DefaultMaxLength && utf8.ValidString(text) && form.IsNormalized(text) {
+		if codePoints(text) <= identifier.DefaultMaxLength && utf8.ValidString(text) && form.IsNormalized(text) {
 			_, violated := profile.Violation(text)
 			def, _ := identifier.NewParser(profile, identifier.ParserOptions{})
 			if _, perr := def.Parse(text); violated != (perr != nil) {
@@ -157,4 +163,61 @@ func FuzzRead(f *testing.F) {
 			}
 		}
 	})
+}
+
+// codePoints counts the code points of text as the Unicode Standard's section 3.9 does: a character
+// is one, and so is each maximal subpart of bytes that are no UTF-8. It is Table 3-7 written out,
+// and nothing of the library's, so that it is an answer to hold the library to.
+func codePoints(text string) int {
+	n := 0
+	for i := 0; i < len(text); {
+		b := text[i]
+		i++
+		n++
+		var second [2]byte // The range of the second byte, and 0x80 to 0xBF for the rest.
+		var more int
+		switch {
+		case b < 0x80:
+			continue
+		case b >= 0xC2 && b <= 0xDF:
+			second, more = [2]byte{0x80, 0xBF}, 1
+		case b == 0xE0:
+			second, more = [2]byte{0xA0, 0xBF}, 2
+		case b == 0xED:
+			second, more = [2]byte{0x80, 0x9F}, 2
+		case b >= 0xE1 && b <= 0xEF:
+			second, more = [2]byte{0x80, 0xBF}, 2
+		case b == 0xF0:
+			second, more = [2]byte{0x90, 0xBF}, 3
+		case b >= 0xF1 && b <= 0xF3:
+			second, more = [2]byte{0x80, 0xBF}, 3
+		case b == 0xF4:
+			second, more = [2]byte{0x80, 0x8F}, 3
+		default:
+			continue // A byte that begins no sequence is a subpart of its own.
+		}
+		for k := 0; k < more && i < len(text); k++ {
+			lo, hi := byte(0x80), byte(0xBF)
+			if k == 0 {
+				lo, hi = second[0], second[1]
+			}
+			if text[i] < lo || text[i] > hi {
+				break
+			}
+			i++
+		}
+	}
+	return n
+}
+
+// The count is Table 3-7's: each of these is the number of code points the Standard gives.
+func TestCodePointsOfTheFuzzOracle(t *testing.T) {
+	for text, want := range map[string]int{
+		"": 0, "a": 1, "\u00e9": 1, "\u4e00": 1, "\U00020000": 1, "\xe2\x82": 1, "\xf0\x9f\x98": 1, "\xe2\x82a": 2,
+		"\x80": 1, "\x80\x80": 2, "\xed\xa0\x80": 3, "\xf0\x80\x80\x80": 4, "\xc0\xaf": 2, "\xf4\x90\x80\x80": 4, "\xff": 1,
+	} {
+		if got := codePoints(text); got != want {
+			t.Errorf("%q: %d, want %d", text, got, want)
+		}
+	}
 }

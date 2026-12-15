@@ -22,14 +22,16 @@ func BenchmarkParse(b *testing.B) {
 		text   string
 		reads  bool
 	}{
-		{"16 bytes of ASCII", plain, "abcdefghijklmnop", true},
-		{"16 bytes of ASCII, refused at the end", plain, "abcdefghijklmno!", false},
-		{"256 bytes of ASCII, the default limit", plain, strings.Repeat("a", 256), true},
-		{"2048 bytes of accented letters, the upper bound", plain, strings.Repeat("\u00e9", 1024), true},
-		{"2040 bytes to be composed", plain, strings.Repeat("e\u0301", 680), true},
-		{"U+FDFA, NFKC, 255 bytes, refused", compat, strings.Repeat("\ufdfa", 85), false},
-		{"U+FDFA, NFKC, 2046 bytes, refused", compat, strings.Repeat("\ufdfa", 682), false},
-		{"U+FDFA, NFKC_CASEFOLD, 2046 bytes, refused", folding, strings.Repeat("\ufdfa", 682), false},
+		{"16 code points of ASCII", plain, "abcdefghijklmnop", true},
+		{"16 code points of ASCII, refused at the end", plain, "abcdefghijklmno!", false},
+		{"256 code points of ASCII, the default limit", plain, strings.Repeat("a", 256), true},
+		{"2048 accented letters, the upper bound", plain, strings.Repeat("\u00e9", 2048), true},
+		{"2048 code points to be composed", plain, strings.Repeat("e\u0301", 1024), true},
+		{"U+FDFA, NFKC, 256 code points, refused", compat, strings.Repeat("\ufdfa", 256), false},
+		{"U+FDFA, NFKC, 2048 code points, refused", compat, strings.Repeat("\ufdfa", 2048), false},
+		{"U+FDFA, NFKC_CASEFOLD, 2048 code points, refused", folding, strings.Repeat("\ufdfa", 2048), false},
+		// U+16127 is assigned in Unicode 16.0, so a host before it refuses the text.
+		{"a and 2047 times U+16127, NFKC_CASEFOLD, the dearest in time", folding, "a" + strings.Repeat("\U00016127", 2047), identifier.HostVersion() >= identifier.V16_0},
 	} {
 		if _, err := c.parser.Parse(c.text); (err == nil) != c.reads {
 			b.Fatalf("%s: %v", c.name, err)

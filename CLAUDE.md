@@ -106,8 +106,12 @@ Release.
 
 ## Conventions
 
-- Go 1.26.0, and one dependency: `golang.org/x/text`, for the forms alone, which `go.sum` pins
-  (`TestTheOnlyDependencyIsNormalization`). No `unsafe` and no `reflect` outside the tests.
+- Go 1.26.0, and two dependencies, which `go.sum` pins
+  (`TestTheDependenciesAreTheFamilyAndNormalization`). `ltr8.io/unicode-units` v1.0.0, of the ltr8
+  family, counts a parser's lengths in code points and finds where a text is no UTF-8; only
+  `parser.go` imports it. `golang.org/x/text`, for the forms alone, is the one outside the family,
+  which the standards' `docs/unicode-identifier-ports.md` allows. No `unsafe` and no `reflect`
+  outside the tests.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
   "no longer". A doc comment of the public surface is the one place a comment says what.
 - A behaviour is pinned by a test that asserts results exactly, and a message is compared whole.
@@ -187,20 +191,28 @@ Each is easy to break silently; the test that holds it is named.
 - **ASCII_CASEFOLD folds A to Z and nothing else**, and says so of each letter
   (`TestAsciiCasefoldIsAskedOfEveryLetter`).
 - **A parser refuses by rule and byte index, and the rules are the hub's**: the length is judged
-  first, min then max, from the length of the text alone; then a byte that is no UTF-8, at the
-  first of them; then the form, once; then each character. `MaxLength` of 0 is the default, 256.
-  The lengths, the options that make no parser, the value a refusal carries and the index into it
-  are held by the suite and by `TestParse`, `TestParserOptions` and
-  `TestAnIncoherentProfileIsRefused`.
-- **A text that the length refuses is read by no byte**: the memory behind it faults, and the
-  read of one that is refused at its place reads no further than the place
-  (`TestNoTextThatTheLengthRefusesIsRead`, `TestAQuestionReadsOnlyWhatItNeeds`).
+  first, in code points, min then max; then a byte that is no UTF-8, at the first of them; then
+  the form, once; then each character. `MaxLength` of 0 is the default, 256. The lengths, the
+  options that make no parser, the value a refusal carries and the index into it are held by the
+  suite and by `TestParse`, `TestParserOptions` and `TestAnIncoherentProfileIsRefused`.
+- **A length is in code points, and counts only where it must.** A character is one however many
+  bytes it has, and each maximal subpart of bytes that are no UTF-8 is one. A text of no more bytes
+  than the limit is not counted, one of more than four times it is refused unread, and one between
+  is counted no further than the limit needs. The memory behind a text faults, so a text refused by
+  its size and a count that runs on both fail where they read
+  (`TestNoTextThatTheLengthRefusesBySizeIsRead`, `TestALengthIsCountedNoFurtherThanTheLimitNeeds`),
+  and a read of a text refused at its place reads no further than the place
+  (`TestAQuestionReadsOnlyWhatItNeeds`). The limits are held at, one under and one over with
+  characters of one to four bytes and with subparts such as `E2 82` and `F0 9F 98`
+  (`TestALengthIsInCodePoints`).
 - **A refusal holds no character of the text.** A `ParseError` is a rule, an index and whether the
   index is into the text in the profile's form (`InForm`), and no text: its message is compared
   whole, and neither `%v`, `%+v`, `%#v` nor `json.Marshal` of an error prints a character of the
-  text (`TestARefusalHoldsNoCharacterOfTheText`). A `Violation`, which a question answers, holds the
-  code point it found and prints none. Whether a refusal may hold the value is the owner's to
-  decide, and the family rule holds until he does.
+  text (`TestARefusalHoldsNoCharacterOfTheText`), and a refusal at a character beyond ASCII, at
+  bytes that are no UTF-8 and for a length holds none written or escaped
+  (`TestNoRefusalHoldsACharacterOfTheTextWrittenOrEscaped`). A `Violation`, which a question
+  answers, holds the code point it found and prints none. Whether a refusal may hold the value is
+  the owner's to decide, and the family rule holds until he does.
 - **`Adds` answers the medial characters too**, and a profile's sets are canonical: two profiles of
   the same sets are `==` whatever order and repeats they were declared with, and the zero profile
   is the plain one (`TestAddsHoldsTheMedialCharacters`, `TestProfilesOfTheSameSetsAreEqual`).
@@ -259,10 +271,11 @@ Each is easy to break silently; the test that holds it is named.
   is outside a text panics (`TestOutOfRange`).
 - **Every read agrees with the others for any bytes and any options**: a parse and a `Valid`, a
   value that is in the form and is read again as itself, an index before a character, a form that
-  is stable and a skeleton that is in NFD (`FuzzRead`).
+  is stable and a skeleton that is in NFD (`FuzzRead`), and a length against a count of code points
+  that is Table 3-7 written out in the test (`TestCodePointsOfTheFuzzOracle`).
 - **The surface is what the hub lists** (`TestThePublicSurface`), the examples are run
-  (`ExampleParser_Parse` and the others), and the only dependency is the normalization
-  (`TestTheOnlyDependencyIsNormalization`).
+  (`ExampleParser_Parse` and the others), and the dependencies are the family's units library and
+  the normalization (`TestTheDependenciesAreTheFamilyAndNormalization`).
 - **The repository is tidy**: no control character, lines within 100 columns, and every test named
   here exists (`TestNoLiteralControlCharacters`, `TestLinesAreWithin100Columns`,
   `TestEveryTestThatClaudeMdNamesExists`).

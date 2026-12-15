@@ -1,0 +1,8 @@
+go test fuzz v1
+string("&\xeb\xafz\xdd\xcb\x16\xb8\v\x12\xe7\xbd\ng-\xad\xf2\xa8\u200c\x9d\x90\xd8\xd47\xfb\x96|,&\xeb\xafJ+n\xe9")
+byte('\u0089')
+uint16(37)
+uint16(0)
+string("..")
+string("Ca6")
+string("")

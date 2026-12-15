@@ -8,7 +8,7 @@
 // each set made of a base ([XID], [ID], [ASCII] or [NoBase]), what the profile adds and what it
 // excludes, and the form that an identifier is in. [NewProfile] refuses a profile that admits
 // nothing or is ambiguous with a [*ProfileError]. The zero Profile is the plain one: XID, no
-// addition and NFC. A [Parser] holds a profile to a length, 256 bytes of UTF-8 by default and 2,048
+// addition and NFC. A [Parser] holds a profile to a length, 256 code points by default and 2,048
 // at most, and [Parser.Parse] answers the identifier a text is, in the profile's form, or refuses
 // it with a [*ParseError], which holds a rule and an index, or a [*ConstraintError].
 //
@@ -33,7 +33,7 @@
 //
 // # Costs
 //
-// A parser reads at most 2,048 bytes. The other questions take a text of any size and cost time in
-// line with it, and memory that is a multiple of its bytes: the README gives both for the dearest
-// texts.
+// A parser reads at most 2,048 code points, which are at most 8,192 bytes. The other questions
+// take a text of any size and cost time in line with it, and memory that is a multiple of its
+// bytes: the README gives both for the dearest texts.
 package identifier

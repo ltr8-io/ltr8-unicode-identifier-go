@@ -9,4 +9,11 @@ in every port.
   [ltr8-io/ltr8-unicode-identifier#42](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/42):
   the identifier properties of UAX #31, the normalization forms of UAX #15, the profiles,
   skeletons, restriction levels and collisions of UTS #39, and a parser that refuses with a rule
-  and a byte index.
+  and a byte index. A parser's `MinLength` and `MaxLength` count code points, 256 by default and
+  2,048 at most: a character is one however many bytes it has, and so is each maximal subpart of
+  bytes that are no UTF-8 (Unicode section 3.9). A `*ConstraintError` says `code points`. The module
+  requires `ltr8.io/unicode-units` v1.0.0, of the ltr8 family, besides `golang.org/x/text`. A
+  refusal holds no character of the text, written or escaped, and the byte `Index` and `InForm` stay
+  as the hub's cases state them
+  ([#55](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/55),
+  [#58](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/58)).

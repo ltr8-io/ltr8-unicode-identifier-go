@@ -51,7 +51,7 @@ func searchedQuestions() []searched {
 		{"JoinerPermitted", func(t string) { identifier.JoinerPermitted(t, len(t)-3) }, func(run string) string { return "\u0915\u094d" + run + "\u200d" }},
 		{"Parse, NFKC_CASEFOLD", func(t string) { _, _ = nfkcCasefold.Parse(t) }, func(run string) string {
 			r, size := utf8.DecodeRuneInString(run)
-			return "a" + strings.Repeat(string(r), min(len(run)/size, 2047/size))
+			return "a" + strings.Repeat(string(r), min(len(run)/size, 2047))
 		}},
 	}
 	for _, form := range []identifier.Normalization{identifier.NFC, identifier.NFD, identifier.NFKC, identifier.NFKD, identifier.NFKCCasefold} {
@@ -116,11 +116,11 @@ func TestSearchTheDearestText(t *testing.T) {
 	}
 	timeToo := os.Getenv("LTR8_SEARCH") != "memory"
 	for _, q := range searchedQuestions() {
-		searchMemory(t, q, chars)
-		if !timeToo {
+		if only := os.Getenv("LTR8_QUESTION"); only != "" && !strings.Contains(q.name, only) {
 			continue
 		}
-		if only := os.Getenv("LTR8_QUESTION"); only != "" && !strings.Contains(q.name, only) {
+		searchMemory(t, q, chars)
+		if !timeToo {
 			continue
 		}
 		type tried struct {
@@ -156,7 +156,7 @@ func TestSearchTheDearestText(t *testing.T) {
 		}
 		if q.name == "Parse, NFKC_CASEFOLD" {
 			for _, c := range all[:24] {
-				t.Logf("%-22s U+%04X  %v for a text of up to 2,048 bytes", q.name, c.r, c.d)
+				t.Logf("%-22s U+%04X  %v for a text of up to 2,048 code points", q.name, c.r, c.d)
 			}
 			continue
 		}
@@ -174,7 +174,7 @@ func TestSearchTheDearestText(t *testing.T) {
 // bytes on every run. The search fails where it finds one dearer by a twentieth.
 var statedMemory = map[string]float64{
 	"Skeleton": 83.5, "Profile.Violation": 34.1, "NFC.Apply": 34.1, "NFD.Apply": 36.9,
-	"NFKC.Apply": 66.5, "NFKD.Apply": 66.5, "NFKC_CASEFOLD.Apply": 75.7, "Parse, NFKC_CASEFOLD": 75,
+	"NFKC.Apply": 66.5, "NFKD.Apply": 66.5, "NFKC_CASEFOLD.Apply": 75.7, "Parse, NFKC_CASEFOLD": 76.3,
 }
 
 // searchMemory asks every character at 512 characters, once, for the bytes the call allocates,
