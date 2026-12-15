@@ -30,7 +30,8 @@ func BenchmarkParse(b *testing.B) {
 		{"U+FDFA, NFKC, 256 code points, refused", compat, strings.Repeat("\ufdfa", 256), false},
 		{"U+FDFA, NFKC, 2048 code points, refused", compat, strings.Repeat("\ufdfa", 2048), false},
 		{"U+FDFA, NFKC_CASEFOLD, 2048 code points, refused", folding, strings.Repeat("\ufdfa", 2048), false},
-		{"a and 2047 times U+16127, NFKC_CASEFOLD, the dearest in time", folding, "a" + strings.Repeat("\U00016127", 2047), true},
+		// U+16127 is assigned in Unicode 16.0, so a host before it refuses the text.
+		{"a and 2047 times U+16127, NFKC_CASEFOLD, the dearest in time", folding, "a" + strings.Repeat("\U00016127", 2047), identifier.HostVersion() >= identifier.V16_0},
 	} {
 		if _, err := c.parser.Parse(c.text); (err == nil) != c.reads {
 			b.Fatalf("%s: %v", c.name, err)

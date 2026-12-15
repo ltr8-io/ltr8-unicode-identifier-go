@@ -434,7 +434,8 @@ func TestParse(t *testing.T) {
 	// A text that is no UTF-8 is refused before it is made into a form, at its first byte.
 	for text, want := range map[string][2]int{"\xff": {int(identifier.RuleNotStartCharacter), 0}, "a\xc3": {int(identifier.RuleNotIdentifierCharacter), 1},
 		"a\xed\xa0\x80b": {int(identifier.RuleNotIdentifierCharacter), 1}, "\xed\xa0\x80": {int(identifier.RuleNotStartCharacter), 0},
-		"e\u0301\xff": {int(identifier.RuleNotIdentifierCharacter), 3}} {
+		"e\u0301\xff": {int(identifier.RuleNotIdentifierCharacter), 3},
+		"a\ufffd\xff": {int(identifier.RuleNotIdentifierCharacter), 4}} {
 		_, err := p.Parse(text)
 		if !errors.As(err, &pe) || int(pe.Rule) != want[0] || pe.Index != want[1] || pe.InForm {
 			t.Errorf("Parse(%q) = %+v", text, err)

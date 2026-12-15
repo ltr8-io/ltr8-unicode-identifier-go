@@ -146,7 +146,7 @@ answer of what it times before the clock.
 | `Parse` | 16 code points of ASCII | 147 ns | none |
 | `Parse` | 256 code points of ASCII, the default limit | 1.9 us | none |
 | `Parse` | 2,048 accented letters (4,096 bytes), the upper bound | 75 us | none |
-| `Parse` | 2,048 code points (6,144 bytes) to be composed | 109 us | 5.7 KB, 3 times |
+| `Parse` | 2,048 code points (3,072 bytes) to be composed | 109 us | 5.7 KB, 3 times |
 | `Parse`, NFKC | 256 times U+FDFA (768 bytes), refused for a character | 88 us | 42 KB, 11 times |
 | `Parse`, NFKC | 2,048 times U+FDFA (6,144 bytes), refused for a character | 702 us | 394 KB, 13 times |
 | `Parse`, NFKC_CASEFOLD | "a" and 2,047 times U+16127 (8,189 bytes), the dearest in time | 1.05 ms | 625 KB, 23 times |

@@ -135,15 +135,19 @@ func (p Parser) read(text string, wantIndex bool) reading {
 // wants the index asks for: a verdict makes no error. Its refusal holds the reason, the index and
 // the length of the subpart and nothing of the text, and none of it is kept.
 func firstInvalid(text string, wantIndex bool) int {
-	if utf8.ValidString(text) {
-		return -1
-	}
 	if !wantIndex {
+		if utf8.ValidString(text) {
+			return -1
+		}
 		return 0
 	}
-	refusal, ok := units.CheckString(text).(*units.SyntaxError)
+	err := units.CheckString(text)
+	if err == nil {
+		return -1
+	}
+	refusal, ok := err.(*units.SyntaxError)
 	if !ok {
-		panic("identifier: a text that is no UTF-8 was found no refusal")
+		panic("identifier: ltr8-unicode-units refused a text with an error of no known kind")
 	}
 	return refusal.Index
 }
