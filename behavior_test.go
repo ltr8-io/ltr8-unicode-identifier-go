@@ -1,0 +1,433 @@
+package identifier_test
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	identifier "github.com/ltr8-io/ltr8-unicode-identifier-go"
+)
+
+func profileOf(t testing.TB, o identifier.ProfileOptions) identifier.Profile {
+	t.Helper()
+	p, err := identifier.NewProfile(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// Adds says that the profile itself adds a character, to Start, to Continue or as a medial one, and no base
+// character; the medial characters are among them.
+func TestAddsHoldsTheMedialCharacters(t *testing.T) {
+	p := profileOf(t, identifier.ProfileOptions{StartAdd: "$", ContinueAdd: "#", Medial: "-.", Exclude: "q"})
+	for _, r := range "$#-." {
+		if !p.Adds(r) {
+			t.Errorf("Adds(%q) is false", r)
+		}
+	}
+	for _, r := range "aq_9 \u200d" {
+		if p.Adds(r) {
+			t.Errorf("Adds(%q) is true", r)
+		}
+	}
+	if p.Adds(-1) || p.Adds(0x110000) {
+		t.Error("Adds of a rune out of range")
+	}
+	// An exclusion does not take a character out of what the profile adds, nor out of the medial ones.
+	e := profileOf(t, identifier.ProfileOptions{StartAdd: "$", Medial: "-", Exclude: "$-"})
+	if !e.Adds('-') || !e.IsMedial('-') || e.IsStart('$') || e.Adds('x') {
+		t.Error("an exclusion changed what is added or medial")
+	}
+	// The medial characters are no Start, and Continue only where the profile says so.
+	if p.IsStart('-') || p.IsContinue('-') || !p.IsMedial('-') || !p.IsIdentifierCharacter('-') {
+		t.Error("a medial character is a Start or Continue one")
+	}
+}
+
+// Two profiles of the same sets are equal, whatever order and repeats the sets were declared with, and
+// the zero profile is the plain one.
+func TestProfilesOfTheSameSetsAreEqual(t *testing.T) {
+	a := profileOf(t, identifier.ProfileOptions{StartAdd: "$_", Medial: ".-", Exclude: "xyz", ContinueAdd: "0"})
+	b := profileOf(t, identifier.ProfileOptions{StartAdd: "_$$_", Medial: "-.-.", Exclude: "zyxxyz", ContinueAdd: "00"})
+	if a != b {
+		t.Error("the same sets in another order are not equal")
+	}
+	if a == profileOf(t, identifier.ProfileOptions{StartAdd: "$", Medial: ".-", Exclude: "xyz", ContinueAdd: "0"}) {
+		t.Error("another set is equal")
+	}
+	if (identifier.Profile{}) != profileOf(t, identifier.ProfileOptions{}) {
+		t.Error("the zero profile is not the plain one")
+	}
+	if (identifier.Profile{}).Normalization() != identifier.NFC {
+		t.Error("the zero profile is not NFC")
+	}
+	// The options of a profile are the sets in code point order, and make the same profile.
+	o := a.Options()
+	if o.StartAdd != "$_" || o.Medial != "-." || o.Exclude != "xyz" {
+		t.Errorf("options %+v", o)
+	}
+	if profileOf(t, o) != a {
+		t.Error("the options of a profile make another one")
+	}
+	// Parsers of the same profile and lengths are equal, too.
+	p1, _ := identifier.NewParser(a, identifier.ParserOptions{MaxLength: 256})
+	p2, _ := identifier.NewParser(a, identifier.ParserOptions{})
+	if p1 != p2 {
+		t.Error("a greatest length of 256 is not the default")
+	}
+}
+
+// A scope reports a look-alike of another name, and never the name itself.
+func TestALookAlikeIsAnotherName(t *testing.T) {
+	scope := identifier.Latest().NewConfusableScope()
+	if c, ok := scope.Add("paypal"); ok {
+		t.Fatalf("the first name collides: %v", c)
+	}
+	if got, ok := scope.LookAlike("paypal"); ok {
+		t.Errorf("the name itself looks like %q", got)
+	}
+	if got, ok := scope.LookAlike("p\u0430ypal"); !ok || got != "paypal" {
+		t.Errorf("LookAlike = %q, %v", got, ok)
+	}
+	if got, ok := scope.LookAlike("unrelated"); ok {
+		t.Errorf("LookAlike = %q", got)
+	}
+	if c, ok := scope.Add("paypal"); ok {
+		t.Errorf("the same name again collides: %v", c)
+	}
+	if c, ok := scope.Add("p\u0430ypal"); !ok || c.First != "paypal" || c.Second != "p\u0430ypal" {
+		t.Errorf("Add = %v, %v", c, ok)
+	}
+	if scope.Len() != 1 {
+		t.Errorf("Len = %d: a name that collides is kept", scope.Len())
+	}
+	// A look-alike that was refused is no name kept: the next one collides with the first.
+	if c, ok := scope.Add("pay\u0440al"); !ok || c.First != "paypal" {
+		t.Errorf("Add = %v, %v", c, ok)
+	}
+	var zero identifier.ConfusableScope
+	if _, ok := zero.Add("a"); ok || zero.Len() != 1 {
+		t.Error("the zero scope")
+	}
+	if got, ok := zero.LookAlike("\u0430"); !ok || got != "a" {
+		t.Errorf("the zero scope's LookAlike = %q, %v", got, ok)
+	}
+	first, ok := identifier.Latest().FirstCollision([]string{"a", "b", "p\u0430y", "pay", "\u0430"})
+	if !ok || first.First != "p\u0430y" || first.Second != "pay" {
+		t.Errorf("FirstCollision = %v, %v", first, ok)
+	}
+	if _, ok := identifier.Latest().FirstCollision([]string{"a", "b", "a"}); ok {
+		t.Error("a repeat is no collision")
+	}
+}
+
+// A version is read from its whole text, never by a prefix.
+func TestAVersionIsReadFromItsWholeText(t *testing.T) {
+	for _, text := range []string{"16", "16.", "16.0.0", " 16.0", "16.0 ", "v16.0", "1", "", "15", "17.00", "16.0\n", "18"} {
+		if v, err := identifier.ParseVersion(text); !errors.Is(err, identifier.ErrVersion) {
+			t.Errorf("ParseVersion(%q) = %v, %v", text, v, err)
+		}
+	}
+	for _, v := range identifier.Versions() {
+		if got, err := identifier.ParseVersion(v.String()); err != nil || got != v {
+			t.Errorf("ParseVersion(%q) = %v, %v", v, got, err)
+		}
+	}
+	if len(identifier.Versions()) != 5 || identifier.Latest().Version() != identifier.V18_0 {
+		t.Error("the versions")
+	}
+	if identifier.Runtime().Version() != identifier.HostVersion() {
+		t.Error("the runtime is not the host's")
+	}
+	if got := identifier.Version(9).String(); got != "Version(9)" {
+		t.Error(got)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("Of(9) did not panic")
+		}
+	}()
+	identifier.Of(9)
+}
+
+// The refusals of a profile are the ones docs/answers.md lists, in its order.
+func TestAnIncoherentProfileIsRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		o    identifier.ProfileOptions
+		want []identifier.Violation
+	}{
+		{"no start", identifier.ProfileOptions{StartBase: identifier.NoBase}, []identifier.Violation{{Rule: identifier.RuleEmptyStartSet, Index: -1, CodePoint: -1}}},
+		{"all excluded", identifier.ProfileOptions{StartBase: identifier.ASCII, Exclude: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"},
+			[]identifier.Violation{{Rule: identifier.RuleEmptyStartSet, Index: -1, CodePoint: -1}}},
+		{"medial is start", identifier.ProfileOptions{Medial: "a"}, []identifier.Violation{{Rule: identifier.RuleMedialAlsoStartOrContinue, Index: -1, CodePoint: 'a'}}},
+		{"medial is continue", identifier.ProfileOptions{Medial: "5_"}, []identifier.Violation{
+			{Rule: identifier.RuleMedialAlsoStartOrContinue, Index: -1, CodePoint: '5'}, {Rule: identifier.RuleMedialAlsoStartOrContinue, Index: -1, CodePoint: '_'}}},
+		{"invisible", identifier.ProfileOptions{StartAdd: "\u200b", ContinueAdd: "\t", Medial: "\u00a0"}, []identifier.Violation{
+			{Rule: identifier.RuleInvisibleAddition, Index: -1, CodePoint: 0x200b}, {Rule: identifier.RuleInvisibleAddition, Index: -1, CodePoint: '\t'},
+			{Rule: identifier.RuleInvisibleAddition, Index: -1, CodePoint: 0xa0}}},
+		{"all three", identifier.ProfileOptions{StartBase: identifier.NoBase, Medial: "a\u00ad"}, []identifier.Violation{
+			{Rule: identifier.RuleEmptyStartSet, Index: -1, CodePoint: -1}, {Rule: identifier.RuleMedialAlsoStartOrContinue, Index: -1, CodePoint: 'a'},
+			{Rule: identifier.RuleInvisibleAddition, Index: -1, CodePoint: 0xad}}},
+	} {
+		_, err := identifier.NewProfile(tc.o)
+		var pe *identifier.ProfileError
+		if !errors.As(err, &pe) {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		if fmt.Sprint(pe.Violations) != fmt.Sprint(tc.want) {
+			t.Errorf("%s: %v, want %v", tc.name, pe.Violations, tc.want)
+		}
+	}
+	// A space is the one white space a profile may add.
+	profileOf(t, identifier.ProfileOptions{ContinueAdd: " "})
+	// A medial character that the exclusion keeps out of Start and Continue is none of them.
+	profileOf(t, identifier.ProfileOptions{Medial: "a", Exclude: "a"})
+	// Options that are no options.
+	for _, o := range []identifier.ProfileOptions{{StartBase: 9}, {ContinueBase: 9}, {Normalization: 9}, {StartAdd: "\xff"},
+		{ContinueAdd: "a\xc3"}, {Medial: "\xed\xa0\x80"}, {Exclude: "\x80"}} {
+		_, err := identifier.NewProfile(o)
+		var oe *identifier.OptionError
+		if !errors.As(err, &oe) {
+			t.Errorf("%+v: %v", o, err)
+		}
+	}
+}
+
+// A parser's own options are refused as the hub says.
+func TestParserOptions(t *testing.T) {
+	for _, o := range []identifier.ParserOptions{{MinLength: -1}, {MaxLength: -1}, {MaxLength: 2049}, {MinLength: 257}, {MinLength: 9, MaxLength: 8}} {
+		_, err := identifier.NewParser(identifier.Profile{}, o)
+		var oe *identifier.OptionError
+		if !errors.As(err, &oe) {
+			t.Errorf("%+v: %v", o, err)
+		}
+	}
+	p, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MinLength: 2, MaxLength: 2048})
+	must(t, err)
+	if p.MinLength() != 2 || p.MaxLength() != 2048 || (identifier.Parser{}).MaxLength() != 256 || (identifier.Parser{}).MinLength() != 0 {
+		t.Error("the lengths")
+	}
+	if p.Profile() != (identifier.Profile{}) {
+		t.Error("the profile")
+	}
+	if _, err := p.Parse(strings.Repeat("a", 2048)); err != nil {
+		t.Error(err)
+	}
+	if _, err := p.Parse(strings.Repeat("a", 2049)); err == nil {
+		t.Error("2049")
+	}
+	if _, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MinLength: 2048}); err != nil {
+		// A least of 2048 needs a greatest of 2048, and the default is 256.
+		var oe *identifier.OptionError
+		if !errors.As(err, &oe) {
+			t.Error(err)
+		}
+	}
+}
+
+// What a refusal says is the rule and the place, and never a character of the text: every message is
+// compared whole, and no verb of fmt prints more.
+func TestARefusalHoldsNoCharacterOfTheText(t *testing.T) {
+	secret := "\u00e9\u5bc6\u7801"
+	p, err := identifier.NewParser(profileOf(t, identifier.ProfileOptions{Medial: "-"}), identifier.ParserOptions{MaxLength: 64})
+	must(t, err)
+	var errs []error
+	for _, text := range []string{"", "1" + secret, "a" + secret + "!", "a-", "a--b", "a\xff", "\xff", "e\u0301" + secret + "-", strings.Repeat("a", 65), "a\u200c" + secret} {
+		_, err := p.Parse(text)
+		if err == nil {
+			t.Fatalf("%q reads", text)
+		}
+		errs = append(errs, err)
+	}
+	long, _ := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MinLength: 5})
+	_, e := long.Parse("ab")
+	errs = append(errs, e)
+	_, e = identifier.NewProfile(identifier.ProfileOptions{Medial: "\u00ad" + secret[:2]})
+	errs = append(errs, e)
+	_, e = identifier.NewProfile(identifier.ProfileOptions{StartAdd: "\xff"})
+	errs = append(errs, e)
+	for _, err := range errs {
+		for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%d", "%10v", "%-30s"} {
+			out := fmt.Sprintf(verb, err)
+			for _, r := range secret + "\u0301\u00ad\xff" {
+				if strings.ContainsRune(out, r) && r != 0xfffd {
+					t.Errorf("%s of %T holds %q: %s", verb, err, r, out)
+				}
+			}
+			if verb != "%q" && verb != "%x" && !strings.HasPrefix(out, "identifier: ") && !strings.Contains(verb, "10") && !strings.Contains(verb, "-30") {
+				t.Errorf("%s: %q", verb, out)
+			}
+		}
+		if !utf8.ValidString(err.Error()) {
+			t.Error("the message is no UTF-8")
+		}
+	}
+	// The messages, whole.
+	want := map[string]string{
+		"":                      "identifier: no character at byte 0",
+		"1" + secret:            "identifier: the character cannot start an identifier at byte 0",
+		"a" + secret + "!":      "identifier: the character is no identifier character at byte 9",
+		"a-":                    "identifier: the medial character ends the text at byte 1",
+		"a--b":                  "identifier: the medial character follows another at byte 2",
+		"a\xff":                 "identifier: the character is no identifier character at byte 1",
+		"\xff":                  "identifier: the character cannot start an identifier at byte 0",
+		strings.Repeat("a", 65): "identifier: the text is longer than 64 bytes of UTF-8",
+	}
+	for text, message := range want {
+		_, err := p.Parse(text)
+		if err == nil || err.Error() != message {
+			t.Errorf("Parse(%.12q) = %v, want %q", text, err, message)
+		}
+	}
+	// The value is held in a field and in no message.
+	_, err = p.Parse("e\u0301" + secret + "-")
+	var pe *identifier.ParseError
+	if !errors.As(err, &pe) || !pe.HasValue || !strings.Contains(pe.Value, secret) || pe.Index != len("\u00e9"+secret) {
+		t.Errorf("%+v", pe)
+	}
+	if got := err.Error(); got != "identifier: the medial character ends the text at byte 10 of the text in the profile's form" {
+		t.Error(got)
+	}
+	v := identifier.Violation{Rule: identifier.RuleNotStartCharacter, Index: 0, CodePoint: '\u00e9'}
+	if got := fmt.Sprintf("%+v %#v %v", v, v, v); got != strings.TrimSpace(strings.Repeat("NOT_START_CHARACTER at byte 0 ", 3)) {
+		t.Error(got)
+	}
+	if got := (identifier.Violation{Rule: identifier.RuleEmpty, Index: -1, CodePoint: -1}).String(); got != "EMPTY" {
+		t.Error(got)
+	}
+}
+
+// Every named value has a text form that an encoder uses, and the structs with no exported field have one
+// of their own.
+func TestTextForms(t *testing.T) {
+	type all struct {
+		V identifier.Version
+		N identifier.Normalization
+		B identifier.Base
+		R identifier.Rule
+		C identifier.Constraint
+		L identifier.RestrictionLevel
+		J identifier.JoiningType
+		D identifier.BidiClass
+	}
+	in := all{identifier.V16_0, identifier.NFKCCasefold, identifier.ASCII, identifier.RuleMedialAtEnd, identifier.MaxLength,
+		identifier.HighlyRestrictive, identifier.DualJoining, identifier.BidiClassOf(0x5d0)}
+	data, err := json.Marshal(in)
+	must(t, err)
+	if want := `{"V":"16.0","N":"NFKC_CASEFOLD","B":"ASCII","R":"MEDIAL_AT_END","C":"MAX_LENGTH","L":"HIGHLY_RESTRICTIVE","J":"DUAL_JOINING","D":"Right_To_Left"}`; string(data) != want {
+		t.Errorf("%s", data)
+	}
+	var out all
+	must(t, json.Unmarshal(data, &out))
+	if out != in {
+		t.Errorf("%+v", out)
+	}
+	for _, bad := range []string{`{"V":"16"}`, `{"V":16}`, `{"N":"nfc"}`, `{"B":"XID "}`, `{"R":"` + strings.Repeat("A", 300) + `"}`, `{"L":""}`} {
+		if err := json.Unmarshal([]byte(bad), &out); err == nil {
+			t.Errorf("%s reads", bad)
+		}
+	}
+	if _, err := json.Marshal(identifier.Version(9)); err == nil {
+		t.Error("a version that is none is written")
+	}
+	for name, v := range map[string]any{"profile": identifier.Profile{}, "parser": identifier.Parser{}, "scope": &identifier.ConfusableScope{}} {
+		if data, err := json.Marshal(v); err == nil {
+			t.Errorf("%s is written as %s", name, data)
+		}
+		if err := json.Unmarshal([]byte(`"x"`), &v); err == nil && name != "x" {
+			// v is an interface that holds a value, and decoding into it replaces it: the pointer is the test.
+			_ = v
+		}
+	}
+	var p identifier.Profile
+	if err := json.Unmarshal([]byte(`"x"`), &p); !errors.Is(err, identifier.ErrNoText) {
+		t.Error(err)
+	}
+	var u identifier.Unicode
+	must(t, json.Unmarshal([]byte(`"17.0"`), &u))
+	if u.Version() != identifier.V17_0 {
+		t.Error(u.Version())
+	}
+	if data, err := json.Marshal(identifier.Of(identifier.V15_1)); err != nil || string(data) != `"15.1"` {
+		t.Errorf("%s %v", data, err)
+	}
+}
+
+// The parser's answers where the value is the text, and where it is not.
+func TestParse(t *testing.T) {
+	p := identifier.Parser{}
+	for text, want := range map[string]string{"abc": "abc", "e\u0301": "\u00e9", "\u00e9": "\u00e9", "_a": "", "a_": "a_", "a1": "a1"} {
+		got, err := p.Parse(text)
+		if want == "" {
+			if err == nil {
+				t.Errorf("%q reads", text)
+			}
+			continue
+		}
+		if err != nil || got != want {
+			t.Errorf("Parse(%q) = %q, %v", text, got, err)
+		}
+		if !p.Valid(text) {
+			t.Errorf("Valid(%q)", text)
+		}
+	}
+	// An index in a refusal is of the value where there is one.
+	_, err := p.Parse("e\u0301\u2603")
+	var pe *identifier.ParseError
+	if !errors.As(err, &pe) || pe.Rule != identifier.RuleNotIdentifierCharacter || pe.Index != 2 || pe.Value != "\u00e9\u2603" {
+		t.Errorf("%+v", pe)
+	}
+	// A text that is no UTF-8 is refused before it is made into a form, at its first byte.
+	for text, want := range map[string][2]int{"\xff": {int(identifier.RuleNotStartCharacter), 0}, "a\xc3": {int(identifier.RuleNotIdentifierCharacter), 1},
+		"a\xed\xa0\x80b": {int(identifier.RuleNotIdentifierCharacter), 1}, "\xed\xa0\x80": {int(identifier.RuleNotStartCharacter), 0},
+		"e\u0301\xff": {int(identifier.RuleNotIdentifierCharacter), 3}} {
+		_, err := p.Parse(text)
+		if !errors.As(err, &pe) || int(pe.Rule) != want[0] || pe.Index != want[1] || pe.HasValue {
+			t.Errorf("Parse(%q) = %+v", text, err)
+		}
+	}
+}
+
+// Answers for a rune out of range, and an index that is outside the text.
+func TestOutOfRange(t *testing.T) {
+	for _, r := range []rune{-1, 0x110000, 0x7fffffff, -0x80000000, 0xd800, 0xdfff} {
+		if identifier.IsIDStart(r) || identifier.IsIDContinue(r) || identifier.IsXIDStart(r) || identifier.IsXIDContinue(r) ||
+			identifier.IsDefaultIgnorable(r) || identifier.IsWhitespace(r) || identifier.IsPatternWhitespace(r) || identifier.IsVirama(r) ||
+			identifier.JoiningTypeOf(r) != identifier.NonJoining || identifier.ScriptOf(r) != "Unknown" ||
+			identifier.Latest().IsIdentifierAllowed(r) || len(identifier.Latest().ScriptExtensions(r)) != 1 {
+			t.Errorf("U+%X", r)
+		}
+		_ = identifier.BidiClassOf(r)
+	}
+	for _, f := range []func(){
+		func() { identifier.JoinerPermitted("a\u200cb", 9) },
+		func() { identifier.JoinerPermitted("a", -1) },
+		func() { identifier.Profile{}.IdentifierEnd("ab", 3) },
+		func() { identifier.Profile{}.IdentifierEnd("ab", -1) },
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Error("no panic for an index outside the text")
+				}
+			}()
+			f()
+		}()
+	}
+	// An index inside a character is a byte that is no UTF-8: no identifier starts there and no joiner stands there.
+	if got := (identifier.Profile{}).IdentifierEnd("\u00e9a", 1); got != 1 {
+		t.Errorf("IdentifierEnd inside a character = %d", got)
+	}
+	if identifier.JoinerPermitted("\u0628\u200c\u0628", 1) {
+		t.Error("a joiner inside a character")
+	}
+	if got := (identifier.Profile{}).IdentifierEnd("ab", 2); got != 2 {
+		t.Errorf("IdentifierEnd at the end = %d", got)
+	}
+}
