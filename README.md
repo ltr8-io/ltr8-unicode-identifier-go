@@ -70,8 +70,8 @@ host's, `Of(v)` for one of 15.0, 15.1, 16.0, 17.0 and 18.0. It gives `IsIdentifi
 `Skeleton`, `Confusable`, `FirstCollision`, `RestrictedCharacter`, `Scripts`, `ScriptExtensions`
 and `RestrictionLevel` with `Admits`, `AdmitsAlso` and `AdmitsIn`. A `ConfusableScope` holds names
 and answers `LookAlike(name)`: the name kept of the same skeleton where it is another text, and
-never the name itself. A scope is not safe for concurrent use, and keys its map by a hash seeded for the
-process, so that no text of an attacker's choosing collides.
+never the name itself. A scope is not safe for concurrent use, and keys its map by a hash seeded
+for the process, so that no text of an attacker's choosing collides.
 
 ### Text forms
 

@@ -144,6 +144,17 @@ func TestATextThatIsKeptHoldsNoMoreThanItsSize(t *testing.T) {
 	if grown := int64(after.TotalAlloc - before.TotalAlloc); grown > 4096 {
 		t.Errorf("a scope allocated %d bytes for a name of 4", grown)
 	}
+	// What the scope keeps after the text is dropped is the name, and not the text it was cut from.
+	scope = u.NewConfusableScope()
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	addCutName(scope)
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if held := int64(after.HeapAlloc) - int64(before.HeapAlloc); held > 1<<16 {
+		t.Errorf("a scope that holds a name of 4 bytes holds %d bytes of the text it was cut from", held)
+	}
+	runtime.KeepAlive(scope)
 	// The scope keeps the name and the skeleton, and the map's own bookkeeping: what it holds after
 	// a collection is within a small multiple of the bytes of the two, over many names.
 	scope = u.NewConfusableScope()
@@ -165,4 +176,12 @@ func TestATextThatIsKeptHoldsNoMoreThanItsSize(t *testing.T) {
 	if scope.Len() != names {
 		t.Errorf("Len = %d", scope.Len())
 	}
+}
+
+// The text a name is cut from is dropped when this returns.
+//
+//go:noinline
+func addCutName(scope *identifier.ConfusableScope) {
+	big := strings.Repeat("x", 1<<22) + "name" + strings.Repeat("y", 1<<22)
+	scope.Add(big[1<<22 : 1<<22+4])
 }

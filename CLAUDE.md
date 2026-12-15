@@ -165,6 +165,15 @@ Each is easy to break silently; the test that holds it is named.
   (`TestACombiningGraphemeJoinerIsKept`). `NFKC_CASEFOLD` is made from a generated table, not from
   `golang.org/x/text/cases`, whose fold of the Cherokee is the lower case where Unicode's is the
   upper (`TestCherokeeIsFoldedToUpperCase`).
+- **The levels and scripts of UTS #39 are held on a text of each**: the covering scripts of Han,
+  Latin and Armenian included (`TestRestrictionLevelsAndScriptsOfKnownTexts`).
+- **The zero values answer as the host does**: a scope that was never made is of the host's Unicode,
+  and a parser of the default length is the zero parser
+  (`TestTheZeroValuesAnswerAsTheHostDoes`). A refusal for its length names the limit it broke
+  (`TestAConstraintNamesItsLimit`), and `IdentifierEnd` takes a medial character only before a
+  Continue one (`TestIdentifierEndStopsBeforeAMedialThatNothingFollows`).
+- **ASCII_CASEFOLD folds A to Z and nothing else**, and says so of each letter
+  (`TestAsciiCasefoldIsAskedOfEveryLetter`).
 - **A parser refuses by rule and byte index, and the rules are the hub's**: the length is judged
   first, min then max, from the length of the text alone; then a byte that is no UTF-8, at the
   first of them; then the form, once; then each character. `MaxLength` of 0 is the default, 256.
@@ -180,6 +189,11 @@ Each is easy to break silently; the test that holds it is named.
 - **`Adds` answers the medial characters too**, and a profile's sets are canonical: two profiles of
   the same sets are `==` whatever order and repeats they were declared with, and the zero profile
   is the plain one (`TestAddsHoldsTheMedialCharacters`, `TestProfilesOfTheSameSetsAreEqual`).
+- **A profile answers for each set it holds**: a Start, a Continue, a medial and an added character
+  are each what only its set says, and an excluded one is none
+  (`TestAProfileAnswersForEachSetItHolds`).
+  A character that the profile adds is no restricted character
+  (`TestARestrictedCharacterIsOneNeitherTheFileNorTheProfileAdmits`).
 - **A scope never reports a name as a look-alike of itself**, keeps the first name of a skeleton
   and as many names as there are skeletons (`TestALookAlikeIsAnotherName`). A version is read from
   its whole text: `"16"` is no version (`TestAVersionIsReadFromItsWholeText`).

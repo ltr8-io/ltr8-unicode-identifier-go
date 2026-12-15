@@ -178,3 +178,24 @@ func TestACombiningGraphemeJoinerIsKept(t *testing.T) {
 		t.Error("a run of 40 marks is not in order")
 	}
 }
+
+// A form that is only the folding of A to Z asks of each letter.
+func TestAsciiCasefoldIsAskedOfEveryLetter(t *testing.T) {
+	for c := rune(0); c < 0x80; c++ {
+		text := "x" + string(c)
+		upper := 'A' <= c && c <= 'Z'
+		if got := identifier.ASCIICasefold.IsNormalized(text); got == upper {
+			t.Errorf("IsNormalized(%q) = %v", text, got)
+		}
+		want := text
+		if upper {
+			want = "x" + string(c+'a'-'A')
+		}
+		if got := identifier.ASCIICasefold.Apply(text); got != want {
+			t.Errorf("Apply(%q) = %q, want %q", text, got, want)
+		}
+	}
+	if identifier.ASCIICasefold.Apply("\u00c9\u212a") != "\u00c9\u212a" {
+		t.Error("ASCII_CASEFOLD folded a letter that is not of A to Z")
+	}
+}

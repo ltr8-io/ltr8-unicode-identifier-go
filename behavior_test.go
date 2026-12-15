@@ -410,6 +410,8 @@ func TestOutOfRange(t *testing.T) {
 	for _, f := range []func(){
 		func() { identifier.JoinerPermitted("a\u200cb", 9) },
 		func() { identifier.JoinerPermitted("a", -1) },
+		func() { identifier.JoinerPermitted("ab", 2) },
+		func() { identifier.JoinerPermitted("", 0) },
 		func() { identifier.Profile{}.IdentifierEnd("ab", 3) },
 		func() { identifier.Profile{}.IdentifierEnd("ab", -1) },
 	} {
@@ -432,5 +434,129 @@ func TestOutOfRange(t *testing.T) {
 	}
 	if got := (identifier.Profile{}).IdentifierEnd("ab", 2); got != 2 {
 		t.Errorf("IdentifierEnd at the end = %d", got)
+	}
+}
+
+// A profile's characters are asked of three questions, and each answers for what only it holds.
+func TestAProfileAnswersForEachSetItHolds(t *testing.T) {
+	p := profileOf(t, identifier.ProfileOptions{StartBase: identifier.ASCII, ContinueBase: identifier.XID,
+		StartAdd: "$", ContinueAdd: "~", Medial: "-", Exclude: "z"})
+	for _, tc := range []struct {
+		r                                   rune
+		start, continues, medial, any, adds bool
+	}{
+		{'a', true, true, false, true, false},
+		{'5', false, true, false, true, false},
+		{'$', true, false, false, true, true},
+		{'~', false, true, false, true, true},
+		{'-', false, false, true, true, true},
+		{'z', false, false, false, false, false},
+		{'+', false, false, false, false, false},
+		{0x110000, false, false, false, false, false},
+	} {
+		if p.IsStart(tc.r) != tc.start || p.IsContinue(tc.r) != tc.continues || p.IsMedial(tc.r) != tc.medial ||
+			p.IsIdentifierCharacter(tc.r) != tc.any || p.Adds(tc.r) != tc.adds {
+			t.Errorf("U+%04X: start %v, continue %v, medial %v, any %v, adds %v", tc.r, p.IsStart(tc.r), p.IsContinue(tc.r),
+				p.IsMedial(tc.r), p.IsIdentifierCharacter(tc.r), p.Adds(tc.r))
+		}
+	}
+}
+
+// A character the profile adds is no restricted character, and one that the file restricts is.
+func TestARestrictedCharacterIsOneNeitherTheFileNorTheProfileAdmits(t *testing.T) {
+	u := identifier.Latest()
+	text := "ab\u2603c"
+	if v, ok := u.RestrictedCharacter(text, identifier.Profile{}); !ok || v.Index != 2 || v.CodePoint != 0x2603 || v.Rule != identifier.RuleRestrictedCharacter {
+		t.Errorf("without the profile: %v, %v", v, ok)
+	}
+	added := profileOf(t, identifier.ProfileOptions{ContinueAdd: "\u2603"})
+	if _, ok := u.RestrictedCharacter(text, added); ok {
+		t.Errorf("a character the profile adds is restricted")
+	}
+}
+
+// UTS #39's levels, one text for each, and the scripts of a text that holds Common characters.
+func TestRestrictionLevelsAndScriptsOfKnownTexts(t *testing.T) {
+	u := identifier.Latest()
+	for _, tc := range []struct {
+		text string
+		want identifier.RestrictionLevel
+	}{
+		{"", identifier.ASCIIOnly},
+		{"abc_123", identifier.ASCIIOnly},
+		{"caf\u00e9", identifier.SingleScript},
+		{"\u6f22\u3042", identifier.SingleScript},        // Han and Hiragana: Jpan.
+		{"\u6f22\u1112", identifier.SingleScript},        // Han and Hangul: Kore.
+		{"\u6f22\u3105", identifier.SingleScript},        // Han and Bopomofo: Hanb.
+		{"a\u3042", identifier.HighlyRestrictive},        // Latin and Hiragana.
+		{"a\u0561", identifier.ModeratelyRestrictive},    // Latin and Armenian, which is Recommended.
+		{"p\u0430ypal", identifier.MinimallyRestrictive}, // Latin and Cyrillic.
+		{"\u3042\u1112", identifier.MinimallyRestrictive},
+	} {
+		if got := u.RestrictionLevel(tc.text); got != tc.want {
+			t.Errorf("RestrictionLevel(%q) = %v, want %v", tc.text, got, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		text string
+		want []identifier.Script
+	}{
+		{"a1", []identifier.Script{"Latin"}},
+		{"1_", nil},
+		{"a\u0430", []identifier.Script{"Cyrillic", "Latin"}},
+	} {
+		got := u.Scripts(tc.text)
+		if fmt.Sprint(got) != fmt.Sprint(tc.want) {
+			t.Errorf("Scripts(%q) = %v, want %v", tc.text, got, tc.want)
+		}
+	}
+}
+
+// A scope that is never made answers for the Unicode of the host, and a parser of the default
+// length is the zero parser however its length was said.
+func TestTheZeroValuesAnswerAsTheHostDoes(t *testing.T) {
+	var scope identifier.ConfusableScope
+	scope.Add("p")
+	_, collides := scope.Add("þ")
+	u := identifier.Runtime()
+	if want := u.Skeleton("p") == u.Skeleton("þ"); collides != want {
+		t.Errorf("a zero scope on a host of %v: collision %v, want %v", u.Version(), collides, want)
+	}
+	zero, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MaxLength: identifier.DefaultMaxLength})
+	if err != nil || zero != (identifier.Parser{}) || zero.MaxLength() != 256 {
+		t.Errorf("a parser of the default length is not the zero parser: %v", err)
+	}
+}
+
+// What a parser refuses for its length names the limit that it broke.
+func TestAConstraintNamesItsLimit(t *testing.T) {
+	p, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MinLength: 3, MaxLength: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for text, want := range map[string]identifier.ConstraintError{
+		"ab":     {Constraint: identifier.MinLength, Limit: 3},
+		"abcdef": {Constraint: identifier.MaxLength, Limit: 5},
+	} {
+		_, err := p.Parse(text)
+		var ce *identifier.ConstraintError
+		if !errors.As(err, &ce) || *ce != want {
+			t.Errorf("Parse(%q) = %v, want %v", text, err, want)
+		}
+	}
+}
+
+// A medial character is taken into an identifier only where a Continue character follows it.
+func TestIdentifierEndStopsBeforeAMedialThatNothingFollows(t *testing.T) {
+	p := profileOf(t, identifier.ProfileOptions{Medial: "-"})
+	for _, tc := range []struct {
+		text string
+		want int
+	}{
+		{"ab", 2}, {"ab-", 2}, {"ab--c", 2}, {"ab-c", 4}, {"ab-c-", 4}, {"ab-c-d", 6}, {"-ab", 0}, {"ab-!", 2},
+	} {
+		if got := p.IdentifierEnd(tc.text, 0); got != tc.want {
+			t.Errorf("IdentifierEnd(%q) = %d, want %d", tc.text, got, tc.want)
+		}
 	}
 }
