@@ -6,7 +6,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	identifier "github.com/ltr8-io/ltr8-unicode-identifier-go"
+	identifier "ltr8.io/unicode-identifier"
 )
 
 // FuzzRead asks every read of any bytes and of any options, and holds the answers to each other: a

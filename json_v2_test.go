@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	identifier "github.com/ltr8-io/ltr8-unicode-identifier-go"
+	identifier "ltr8.io/unicode-identifier"
 )
 
 // encoding/json/v2, from Go 1.27, answers otherwise than v1 in three places for the library's

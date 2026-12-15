@@ -9,7 +9,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	identifier "github.com/ltr8-io/ltr8-unicode-identifier-go"
+	identifier "ltr8.io/unicode-identifier"
 )
 
 func profileOf(t testing.TB, o identifier.ProfileOptions) identifier.Profile {

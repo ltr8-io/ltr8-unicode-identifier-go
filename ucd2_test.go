@@ -6,8 +6,8 @@ import (
 	"testing"
 	"unicode"
 
-	identifier "github.com/ltr8-io/ltr8-unicode-identifier-go"
 	"golang.org/x/text/unicode/norm"
+	identifier "ltr8.io/unicode-identifier"
 )
 
 func allCodePoints() []bool {

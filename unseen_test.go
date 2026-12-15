@@ -10,7 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	identifier "github.com/ltr8-io/ltr8-unicode-identifier-go"
+	identifier "ltr8.io/unicode-identifier"
 )
 
 // A1 of UTS #39 (as 17.0 has it, which every version here answers by) lets Transparent characters

@@ -1,4 +1,4 @@
-module github.com/ltr8-io/ltr8-unicode-identifier-go
+module ltr8.io/unicode-identifier
 
 go 1.26.0
 

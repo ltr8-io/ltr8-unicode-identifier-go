@@ -10,7 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	identifier "github.com/ltr8-io/ltr8-unicode-identifier-go"
+	identifier "ltr8.io/unicode-identifier"
 )
 
 // A question that the search asks of "a" and a run of one character.

@@ -99,7 +99,7 @@ to the head commit: `gh run list --commit "$(git rev-parse HEAD)"`.
 A release waits for the owner's word. **A tag `vX.Y.Z` is the release**: there is no registry to
 hold it for a review, and Go's module proxy keeps for good the first copy it is asked for. So no
 tag is made here before that word, and **nothing asks the proxy or pkg.go.dev for this module or
-any other of the family**: `GOPRIVATE=github.com/ltr8-io/*` is set in every command. Only
+any other of the family**: `GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` is set in every command. Only
 `golang.org/x/text` is fetched from the proxy. A Go port is tagged only when every port of the
 project is ready. The steps are the standards' `docs/port-setup.md`, Go, Release.
 

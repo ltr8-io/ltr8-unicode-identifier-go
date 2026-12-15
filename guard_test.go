@@ -9,7 +9,7 @@ import (
 	"testing"
 	"unsafe"
 
-	identifier "github.com/ltr8-io/ltr8-unicode-identifier-go"
+	identifier "ltr8.io/unicode-identifier"
 )
 
 // guardedText answers a text of n bytes that begins with the prefix, which can be read, and goes on

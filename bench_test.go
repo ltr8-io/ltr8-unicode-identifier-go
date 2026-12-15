@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	identifier "github.com/ltr8-io/ltr8-unicode-identifier-go"
+	identifier "ltr8.io/unicode-identifier"
 )
 
 // BenchmarkParse reads the texts that the README's table gives the time of. The answer of each is
