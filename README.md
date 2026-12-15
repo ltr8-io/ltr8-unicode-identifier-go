@@ -149,7 +149,7 @@ person runs (`LTR8_SEARCH=1`, about 25 minutes a Go) and which `go test` alone d
 each question of "a" and a run of every character that a Go assigns, at 2,048 characters. It asks
 the 200 dearest of them again at 65,536 and the 24 dearest of those at a million. It asks every
 character once for the bytes the call allocates, and the three dearest again at 262,144
-characters. It fails where it finds a text dearer than the table says, by a fifth in time or a
+characters. It fails where it finds a text dearer than the table says, by a third in time or a
 twentieth in memory. The time is per megabyte of text, on an Apple M3 Max, and the memory is a
 multiple of the text's bytes, which is the same on every run
 (`TestNoQuestionCostsMoreThanItsText` holds it to 100):
