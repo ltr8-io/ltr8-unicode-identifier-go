@@ -103,7 +103,21 @@ is made here before that word, and **nothing asks the proxy or pkg.go.dev for th
 other of the family**: `GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` is set in every command, and stays
 until the first release. Only `golang.org/x/text` is fetched from the proxy. A Go port is tagged
 with a minor or major version only when every port of the project is ready, and with a patch when it
-is ready itself. The steps are the standards' `docs/port-setup.md`, Go, Release.
+is ready itself. The steps are the standards' `docs/port-setup.md`, Go, Release, and here:
+
+1. A change gives `CHANGELOG.md`'s section its version and the day, and takes "Nothing is released"
+   from the README, putting the `go get` line in its place. No file of the build changes: `go.mod`
+   has no version, and no field for a home page, which the README names
+   (`https://ltr8.io/unicode-identifier/go/`). What is wrong in it cannot be mended after the tag.
+2. CI is green for that change's commit on `main`, matched by SHA, and that commit is the one
+   tagged.
+3. `ltr8.io` serves the `go-import` tag for `ltr8.io/unicode-identifier`, and this port's
+   dependency `ltr8.io/unicode-units` is released, before the first tag.
+4. The owner pushes the tag `v<version>`, which is the release. There is no `release.yml`, since a
+   workflow on a tag comes after it is public. A tag is never moved or used again.
+5. After it, the proxy is asked once, which lists the version and brings it to pkg.go.dev:
+   `GOPROXY=proxy.golang.org go list -m ltr8.io/unicode-identifier@v<version>`. `GOPRIVATE` is
+   then taken from the CI and this file.
 
 ## Conventions
 
