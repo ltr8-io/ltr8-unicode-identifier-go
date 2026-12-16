@@ -243,9 +243,16 @@ order, the longest a parser sorts. The others are U+FDFA, 18 characters out of e
 | `ASCII_CASEFOLD` | 0.15 ms | 0.17 ms | 0.17 ms | 9.8 us | 0.15 ms |
 | `NONE` | 0.14 ms | 0.15 ms | 0.16 ms | 2.9 us | 0.14 ms |
 
-The dearest text found of `Parse` in time on Go 1.27 is "a" and 8,191 of U+1FAF under NFKC_CASEFOLD,
-about 3.1 ms (U+1FAF is one of a tied family of Greek letters with iota subscript), and U+FDFA 8,192
-times under NFKC, about 3.0 ms. On Go 1.26 they take about 3.7 ms and 3.3 ms. The most that `Parse`
+The dearest text found of `Parse` in time on Go 1.27 is a refusal for a character of a text that the
+form changed: the jamo U+1112 U+1175 U+11A8 2,047 times and "!", with a `MaxLength` of 2,048, under
+NFKC_CASEFOLD, about 7.1 ms, against 0.75 ms before the index was found in the text. The form
+composes each three into U+D789, and the index is found by putting 13 prefixes of the text in it,
+each up to the whole (`BenchmarkParseOfALongTextRefusedAtItsLastCharacter`; 4.1 ms under NFC and
+NFKC, and 2.9 ms for "a", 6,191 U+00AD and "!" under NFKC_CASEFOLD). A text that is refused for its
+length, or that is no longer than the ceiling and is read, costs what the table says: the dearest
+of those is "a" and 8,191 of U+1FAF under NFKC_CASEFOLD, about 3.1 ms (U+1FAF is one of a tied
+family of Greek letters with iota subscript), and U+FDFA 8,192 times under NFKC, about 3.0 ms. On
+Go 1.26 they take about 3.7 ms and 3.3 ms. The most that `Parse`
 allocates is 1.52 MB, by U+FDFA under NFKC, 62 times its bytes in 13 allocations, and the most for
 its bytes is U+1F82 and 30 of U+0344 under NFKC_CASEFOLD, 1.33 MB for 16,649 bytes, 80 times, in 288
 allocations. `TestNoQuestionCostsMoreThanItsText` holds both to 100 times.

@@ -170,6 +170,41 @@ func BenchmarkParseAtTheCeiling(b *testing.B) {
 	}
 }
 
+// BenchmarkParseOfALongTextRefusedAtItsLastCharacter reads the dearest text that a parser refuses
+// for its characters and not its length: a value of the greatest length, 2,048 code points, refused
+// at the last of them, where the form changed the text, so that the index into the text is found by
+// putting O(log n) prefixes in the form. The texts are 2,047 of the jamo U+1112 U+1175 U+11A8,
+// which the forms that compose put in U+D789, and "!"; and "a", 6,191 U+00AD and "!", of which
+// NFKC_CASEFOLD deletes the U+00AD. The README states the times.
+func BenchmarkParseOfALongTextRefusedAtItsLastCharacter(b *testing.B) {
+	texts := []struct{ name, text string }{
+		{"jamo and !", strings.Repeat("\u1112\u1175\u11a8", 2047) + "!"},
+		{"a, U+00AD and !", strings.Repeat("a", 2000) + strings.Repeat("\u00ad", 6191) + "!"},
+	}
+	for _, form := range forms {
+		parser := atTheCeiling(b, form)
+		for _, c := range texts {
+			composes := form == identifier.NFC || form == identifier.NFKC || form == identifier.NFKCCasefold
+			if c.name == "jamo and !" && !composes || c.name != "jamo and !" && form != identifier.NFKCCasefold {
+				// Only the forms that compose keep the value within 2,048, and only NFKC_CASEFOLD
+				// deletes U+00AD.
+				continue
+			}
+			_, err := parser.Parse(c.text)
+			var se *identifier.SyntaxError
+			if !errors.As(err, &se) || se.Rule != identifier.RuleNotIdentifierCharacter {
+				b.Fatalf("%v, %s: %v, want a refusal by NOT_IDENTIFIER_CHARACTER", form, c.name, err)
+			}
+			b.Run(form.String()+"/"+c.name, func(b *testing.B) {
+				b.ReportAllocs()
+				for range b.N {
+					sinkString, sinkError = parser.Parse(c.text)
+				}
+			})
+		}
+	}
+}
+
 // BenchmarkParseOfARunOfMarksRefused reads the texts that the ceiling's dearest used to be, a
 // letter and 8,191 marks in descending runs of 24 classes and of two, and one that alternates two
 // classes, each of which is refused now for its run of marks, whatever the form, at the first

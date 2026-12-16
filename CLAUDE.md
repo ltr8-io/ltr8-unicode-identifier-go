@@ -196,8 +196,8 @@ Each is easy to break silently; the test that holds it is named.
   judged first against the input ceiling of 8,192 code points, as given; then a byte that is no
   UTF-8, at the first of them; then more than 30 marks in a row, as given; then the form, once;
   then the value's length, in code points, min then max; then each character. `MaxLength` of 0 is
-  the default, 256. The lengths, the options that make no parser, and the index
-  into the text are held by the suite and by `TestParse`, `TestParserOptions` and
+  the default, 256. The lengths, the options that make no parser, and the index into the text are
+  held by the suite and by `TestParse`, `TestParserOptions` and
   `TestAnIncoherentProfileIsRefused`.
 - **The ceiling is a limit, and no length option moves it.** A text over 8,192 code points is a
   `*LimitError`: `Limit` `INPUT_LENGTH`, `Bound` 8192 and the byte `Index` of the 8,193rd code
@@ -230,8 +230,10 @@ Each is easy to break silently; the test that holds it is named.
   ceiling's worst case is timed under every form by `BenchmarkParseAtTheCeiling`: U+1F82 and 30
   of U+0344 again and again, which is the longest run of non-starters that a parser puts in order,
   U+FDFA, and "a" and U+1FAF. A letter and 8,191 marks in descending runs is refused for its run,
-  at the first mark, and `BenchmarkParseOfARunOfMarksRefused` times that. The figures are the
-  README's.
+  at the first mark, and `BenchmarkParseOfARunOfMarksRefused` times that. A text that the form
+  changed and that is refused for a character is the dearest refusal, whose index is found by
+  O(log n) prefixes in the form:
+  `BenchmarkParseOfALongTextRefusedAtItsLastCharacter`. The figures are the README's.
 - **A value need not read again where its form lengthened a run of marks past 30.** The count is of
   the text as written (the hub's `docs/answers.md`, Marks in a row), so U+FF9E, U+FF9F, U+034E and
   27 of U+0344 are read under NFKC, whose value holds 57 marks in a row and is refused as a text
@@ -299,8 +301,10 @@ Each is easy to break silently; the test that holds it is named.
   made of. The zero `Unicode` is the Unicode of 15.0, and the zero `ConfusableScope` is of the
   host's (`TestDecodingIntoAUnicodeChangesNoOther`, run with `-race`).
 - **A question allocates nothing where it can**: a read, a refusal and a judgement of a text in its
-  form allocate none, a refusal is one allocation, and a text that is kept holds no more than its
-  size (`TestAReadOfATextInItsFormAllocatesNothing`, `TestARefusalIsOneAllocation`,
+  form allocate none, a refusal of a text in its form is one allocation, one of a text that the form
+  changed puts O(log n) prefixes in the form to find its index (and `Valid`, and a refusal for a
+  length or an empty value, put none), and a text that is kept holds no more than its size
+  (`TestAReadOfATextInItsFormAllocatesNothing`, `TestARefusalOfATextInItsFormIsOneAllocation`,
   `TestATextThatIsKeptHoldsNoMoreThanItsSize`).
 - **No question costs more than its text**: each is asked of the text that should cost it the most,
   at two sizes, and allocates bytes that are a multiple of the text's, and a number of allocations
