@@ -196,9 +196,8 @@ Each is easy to break silently; the test that holds it is named.
   judged first against the input ceiling of 8,192 code points, as given; then a byte that is no
   UTF-8, at the first of them; then more than 30 marks in a row, as given; then the form, once;
   then the value's length, in code points, min then max; then each character. `MaxLength` of 0 is
-  the default, 256. The lengths, the options
-  that make no parser, the value a refusal carries and the index into it are held by the suite and
-  by `TestParse`, `TestParserOptions` and `TestAnIncoherentProfileIsRefused`.
+  the default, 256. The lengths, the options that make no parser, the value a refusal carries and
+  the index into it are held by the suite and by `TestParse`, `TestParserOptions` and `TestAnIncoherentProfileIsRefused`.
 - **The ceiling is a limit, and no length option moves it.** A text over 8,192 code points is a
   `*LimitError`: `Limit` `INPUT_LENGTH`, `Bound` 8192 and the byte `Index` of the 8,193rd code
   point, and nothing of the text. It is neither a `*SyntaxError` nor a `*ConstraintError`

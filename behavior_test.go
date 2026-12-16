@@ -987,3 +987,50 @@ func TestAMarksInARowErrorHoldsNothingOfTheText(t *testing.T) {
 		t.Errorf("Valid of a run allocates %v", n)
 	}
 }
+
+// Two runs of marks split by ASCII letters are two runs, whatever the split: the letters are passed
+// by eight, by sixteen, and one at a time, and each ends a run.
+func TestARunIsEndedByAsciiOfEveryLength(t *testing.T) {
+	mark := func(n int) string { return strings.Repeat("\u0301", n) }
+	p, err := identifier.NewParser(profileOf(t, identifier.ProfileOptions{Normalization: identifier.NoNormalization}),
+		identifier.ParserOptions{MaxLength: identifier.UpperMaxLength})
+	must(t, err)
+	for _, runs := range [][2]int{{15, 16}, {16, 16}, {20, 20}, {30, 30}} {
+		for _, letters := range []int{1, 7, 8, 9, 15, 16, 17, 24} {
+			text := "x" + mark(runs[0]) + strings.Repeat("a", letters) + mark(runs[1])
+			if _, err := p.Parse(text); err != nil {
+				t.Errorf("runs of %d and %d split by %d letters: %v", runs[0], runs[1], letters, err)
+			}
+		}
+	}
+	// Two runs with no letter between them are one, and refused.
+	var le *identifier.LimitError
+	if _, err := p.Parse("x" + mark(15) + mark(16)); !errors.As(err, &le) || le.Index != 1 {
+		t.Errorf("one run of 31: %v", err)
+	}
+}
+
+// A refusal for a run is judged before the form: Valid of such a text allocates nothing under each
+// form that changes the text, though the form would allocate a value.
+func TestARunIsJudgedBeforeEveryForm(t *testing.T) {
+	for _, tc := range []struct {
+		form identifier.Normalization
+		text string
+	}{
+		{identifier.NFC, "e" + strings.Repeat("\u0301", 31)},
+		{identifier.NFD, "\u00e9" + strings.Repeat("\u0301", 31)},
+		{identifier.NFKC, "\ufdfa" + strings.Repeat("\u0301", 31)},
+		{identifier.NFKD, "\ufdfa" + strings.Repeat("\u0301", 31)},
+		{identifier.NFKCCasefold, "Q" + strings.Repeat("\u0301", 31)},
+		{identifier.ASCIICasefold, "Q" + strings.Repeat("\u0301", 31)},
+	} {
+		if identifier.NoNormalization != tc.form && tc.form.Apply(tc.text) == tc.text {
+			t.Fatalf("%v does not change %q", tc.form, tc.text)
+		}
+		p, err := identifier.NewParser(profileOf(t, identifier.ProfileOptions{Normalization: tc.form}), identifier.ParserOptions{})
+		must(t, err)
+		if n := testing.AllocsPerRun(20, func() { _ = p.Valid(tc.text) }); n != 0 {
+			t.Errorf("%v: Valid of a run allocates %v", tc.form, n)
+		}
+	}
+}

@@ -45,8 +45,7 @@ type switch over one has a `default`, since a later version may add a kind. A li
 constraint: a caller moves a constraint by an option, and no option moves a limit, so that the
 caller stores the text another way or reads it with another reader. The order in which a text is
 judged is the ceiling, then a byte that is no UTF-8, then the run of marks, then the form, then the
-value's length, then
-the rules, which are, in the order they are judged:
+value's length, then the rules, which are, in the order they are judged:
 
 | Rule | A character that |
 |---|---|
@@ -236,8 +235,8 @@ order, the longest a parser sorts. The others are U+FDFA, 18 characters out of e
 | `ASCII_CASEFOLD` | 0.15 ms | 0.17 ms | 0.17 ms | 9.8 us | 0.15 ms |
 | `NONE` | 0.14 ms | 0.15 ms | 0.16 ms | 2.9 us | 0.14 ms |
 
-The dearest text of `Parse` in time on Go 1.27 is "a" and 8,191 of U+1FAF under NFKC_CASEFOLD, about
-3.1 ms, and U+FDFA 8,192 times under NFKC, about 3.0 ms. On Go 1.26 they take about 3.7 ms and 3.3
+The dearest text found of `Parse` in time on Go 1.27 is "a" and 8,191 of U+1FAF under
+NFKC_CASEFOLD, about 3.1 ms (U+1FAF is one of a tied family of Greek letters with iota subscript), and U+FDFA 8,192 times under NFKC, about 3.0 ms. On Go 1.26 they take about 3.7 ms and 3.3
 ms. The most that `Parse` allocates is 1.52 MB, by U+FDFA under NFKC, 62 times its bytes in 13
 allocations, and the most for its bytes is U+1F82 and 30 of U+0344 under NFKC_CASEFOLD, 1.33 MB for
 16,649 bytes, 80 times, in 288 allocations. `TestNoQuestionCostsMoreThanItsText` holds both to 100
@@ -249,7 +248,7 @@ letter and 8,191 marks in descending runs of 24 classes (U+0315 of class 232, U+
 of 220 and so on down) is refused in 37 us, one in descending runs of two in 28 us, and one that
 alternates two in 28 us, under every form, by `BenchmarkParseOfARunOfMarksRefused`. Most of that is
 counting the 8,192 code points for the ceiling. A letter and 8,191 of U+0F81, or on Go 1.27 of
-U+16127, is of that kind, and is refused in 44 and 67 us: each is a mark, and each was the dearest
+U+16127, is of that kind, and is refused in 44 us (U+0F81) and 67 us (U+16127): each is a mark, and each was the dearest
 text before.
 
 The dearest run in memory is one that `norm` cuts. Those are the characters of class 0 that compose
