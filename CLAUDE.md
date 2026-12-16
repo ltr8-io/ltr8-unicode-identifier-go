@@ -40,8 +40,8 @@ Six rules are the project's:
   `Refs ltr8-io/ltr8-unicode-identifier#N` and never close: an issue that names ports is closed at
   the hub, when its fix is released in every port it names. No issue is opened here, and no pull
   request is taken from outside the project (`CONTRIBUTING.md`).
-- **The version is the project's**, the same in every port. No file here holds one: a Go module's
-  version is its tag, and the owner agrees one first.
+- **The `MAJOR.MINOR` is the project's**, the same in every port, and the patch is this port's own.
+  No file here holds a version: a Go module's version is its tag, and the owner agrees one first.
 - **What turns on Unicode follows the Go that builds the program**, and no version is fixed.
 
 ## Build
@@ -101,8 +101,8 @@ hold it for a review, and Go's module proxy keeps for good the first copy it is 
 is made here before that word, and **nothing asks the proxy or pkg.go.dev for this module or any
 other of the family**: `GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` is set in every command, and stays
 until the first release. Only `golang.org/x/text` is fetched from the proxy. A Go port is tagged
-only when every port of the project is ready. The steps are the standards' `docs/port-setup.md`, Go,
-Release.
+with a minor or major version only when every port of the project is ready, and with a patch when it
+is ready itself. The steps are the standards' `docs/port-setup.md`, Go, Release.
 
 ## Conventions
 
