@@ -290,7 +290,7 @@ func TestARefusalHoldsNoCharacterOfTheText(t *testing.T) {
 	}
 	// The text is held in no field and in no message, however the error is printed or encoded.
 	_, err = p.Parse("e\u0301" + secret + "-")
-	var pe *identifier.ParseError
+	var pe *identifier.SyntaxError
 	if !errors.As(err, &pe) || !pe.InForm || pe.Index != len("\u00e9"+secret) {
 		t.Errorf("%+v", pe)
 	}
@@ -427,7 +427,7 @@ func TestParse(t *testing.T) {
 	}
 	// An index in a refusal is of the value where there is one.
 	_, err := p.Parse("e\u0301\u2603")
-	var pe *identifier.ParseError
+	var pe *identifier.SyntaxError
 	if !errors.As(err, &pe) || pe.Rule != identifier.RuleNotIdentifierCharacter || pe.Index != 2 || !pe.InForm {
 		t.Errorf("%+v", pe)
 	}
@@ -582,13 +582,28 @@ func TestAConstraintNamesItsLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for text, want := range map[string]identifier.ConstraintError{
-		"ab":     {Constraint: identifier.MinLength, Limit: 3},
-		"abcdef": {Constraint: identifier.MaxLength, Limit: 5},
+		"ab":     {Constraint: identifier.MinLength, Bound: 3},
+		"abcdef": {Constraint: identifier.MaxLength, Bound: 5},
 	} {
 		_, err := p.Parse(text)
 		var ce *identifier.ConstraintError
 		if !errors.As(err, &ce) || *ce != want {
 			t.Errorf("Parse(%q) = %v, want %v", text, err, want)
+		}
+	}
+}
+
+// A refusal of a read is a ParserError, a *SyntaxError or a *ConstraintError.
+func TestARefusalIsAParserError(t *testing.T) {
+	p, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MaxLength: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for text, want := range map[string]string{"abcdef": "*identifier.ConstraintError", "": "*identifier.SyntaxError"} {
+		_, err := p.Parse(text)
+		var pe identifier.ParserError
+		if !errors.As(err, &pe) || fmt.Sprintf("%T", pe) != want {
+			t.Errorf("Parse(%q) = %T, want a ParserError that is a %s", text, pe, want)
 		}
 	}
 }
@@ -647,7 +662,7 @@ func TestALengthIsInCodePoints(t *testing.T) {
 				t.Errorf("%q x %d: got %v, want %v", subpart, n, got, want)
 			}
 			if got == none {
-				var pe *identifier.ParseError
+				var pe *identifier.SyntaxError
 				if _, err := least.Parse(text); !errors.As(err, &pe) || pe.Rule != identifier.RuleNotIdentifierCharacter || pe.Index != 1 {
 					t.Errorf("%q x %d: %v", subpart, n, err)
 				}

@@ -10,7 +10,7 @@
 // nothing or is ambiguous with a [*ProfileError]. The zero Profile is the plain one: XID, no
 // addition and NFC. A [Parser] holds a profile to a length, 256 code points by default and 2,048
 // at most, and [Parser.Parse] answers the identifier a text is, in the profile's form, or refuses
-// it with a [*ParseError], which holds a rule and an index, or a [*ConstraintError].
+// it with a [*SyntaxError], which holds a rule and an index, or a [*ConstraintError].
 //
 // A refusal holds no character of the text it refuses, in a message, a field or a printed or
 // encoded form. Where the form changed the text, the index of a refusal is into the text in the

@@ -255,8 +255,14 @@ func checkAgainstReadme(t *testing.T, readme string) {
 		strings.ReplaceAll(m[1], ",", "") != strconv.Itoa(wantCasesTotal) {
 		t.Errorf("the README's total is %v, want %d", m, wantCasesTotal)
 	}
+	// The capabilities are the table under their heading, and no other: the table of ceilings under
+	// "The limits" has the same two columns.
+	section := readme
+	if _, after, ok := strings.Cut(readme, "\n## The capabilities\n"); ok {
+		section, _, _ = strings.Cut(after, "\n## ")
+	}
 	capabilities := map[string]int{}
-	for _, m := range regexp.MustCompile("(?m)^\\| `([^`]+)` \\| ([0-9]+) \\|").FindAllStringSubmatch(readme, -1) {
+	for _, m := range regexp.MustCompile("(?m)^\\| `([^`]+)` \\| ([0-9]+) \\|").FindAllStringSubmatch(section, -1) {
 		capabilities[m[1]], _ = strconv.Atoi(m[2])
 	}
 	if !maps.Equal(capabilities, wantMarked) {
@@ -532,7 +538,7 @@ func judge(c suiteCase, p identifier.Parser) error {
 		return nil
 	}
 	rule, ok := ruleNamed(c.reason)
-	var pe *identifier.ParseError
+	var pe *identifier.SyntaxError
 	if !ok || !errors.As(err, &pe) || got != "" || valid || pe.Rule != rule || pe.Index != c.index {
 		return fmt.Errorf("Parse(%q) = %q, %v, Valid %v, want %s at %d", c.text, got, err, valid, c.reason, c.index)
 	}

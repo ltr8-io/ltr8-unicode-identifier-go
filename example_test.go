@@ -20,7 +20,7 @@ func ExampleParser_Parse() {
 	}
 	for _, text := range []string{"user-name", "cafe\u0301", "user-", "1abc"} {
 		value, err := parser.Parse(text)
-		var refused *identifier.ParseError
+		var refused *identifier.SyntaxError
 		if errors.As(err, &refused) {
 			fmt.Println(refused.Rule, refused.Index, err)
 			continue
@@ -29,7 +29,7 @@ func ExampleParser_Parse() {
 	}
 	_, err = parser.Parse(string(make([]byte, 65)))
 	var long *identifier.ConstraintError
-	fmt.Println(errors.As(err, &long), long.Constraint, long.Limit)
+	fmt.Println(errors.As(err, &long), long.Constraint, long.Bound)
 	// Output:
 	// "user-name"
 	// "café"

@@ -109,10 +109,10 @@ func (c Constraint) String() string {
 	return "Constraint(" + itoa(int(c)) + ")"
 }
 
-// A ParseError is the refusal of a text that is no identifier of the parser's profile. It is what
-// Parse answers, as the *ParseError itself and never wrapped, and errors.As finds it.
+// A SyntaxError is the refusal of a text that is no identifier of the parser's profile. It is what
+// Parse answers, as the *SyntaxError itself and never wrapped, and errors.As finds it.
 //
-// A ParseError holds the rule and the index and no character of the text: what a log of it writes
+// A SyntaxError holds the rule and the index and no character of the text: what a log of it writes
 // is never what a user typed, however it is printed, and encoding/json writes the same fields.
 //
 // Index counts bytes of the text, or of the text in the profile's form where InForm says so:
@@ -120,7 +120,7 @@ func (c Constraint) String() string {
 // profile.Normalization().Apply(text), which a caller who wants the character makes for itself. A
 // byte that is part of no UTF-8 character is refused before the form is applied, and its index is
 // in the text.
-type ParseError struct {
+type SyntaxError struct {
 	// Rule is one of the six that a parser gives.
 	Rule Rule
 	// Index is where the character refused starts, in bytes. It is 0 for an empty value.
@@ -131,7 +131,7 @@ type ParseError struct {
 }
 
 // Error is the rule, where, and nothing of the text.
-func (e *ParseError) Error() string {
+func (e *SyntaxError) Error() string {
 	var b strings.Builder
 	b.WriteString("identifier: ")
 	switch e.Rule {
@@ -158,7 +158,7 @@ func (e *ParseError) Error() string {
 }
 
 // Format writes Error for every verb, so that no %+v or %#v prints more than the message.
-func (e *ParseError) Format(f fmt.State, verb rune) { formatText(f, verb, e.Error()) }
+func (e *SyntaxError) Format(f fmt.State, verb rune) { formatText(f, verb, e.Error()) }
 
 // A ConstraintError is the refusal of a text for its length, which the parser declines whatever the
 // text holds: `1` under a MinLength of 2 is refused for its length. It is what Parse answers, the
@@ -166,16 +166,28 @@ func (e *ParseError) Format(f fmt.State, verb rune) { formatText(f, verb, e.Erro
 type ConstraintError struct {
 	// Constraint is the option that was broken.
 	Constraint Constraint
-	// Limit is the least or the greatest length, whichever Constraint names.
-	Limit int
+	// Bound is the least or the greatest length, whichever Constraint names, in code points. It is
+	// the option's figure and nothing of the text.
+	Bound int
 }
+
+// A ParserError is a refusal of a read: a [*SyntaxError] or a [*ConstraintError], and no other type
+// implements it. A caller finds either with errors.As and a pointer to a ParserError. A later
+// version may add a kind of refusal, so a type switch over a ParserError has a default.
+type ParserError interface {
+	error
+	parserError()
+}
+
+func (*SyntaxError) parserError()     {}
+func (*ConstraintError) parserError() {}
 
 // Error says which length refused the text, the limit, and that it is in code points.
 func (e *ConstraintError) Error() string {
 	if e.Constraint == MinLength {
-		return "identifier: the text is shorter than " + itoa(e.Limit) + " code points"
+		return "identifier: the text is shorter than " + itoa(e.Bound) + " code points"
 	}
-	return "identifier: the text is longer than " + itoa(e.Limit) + " code points"
+	return "identifier: the text is longer than " + itoa(e.Bound) + " code points"
 }
 
 // Format writes Error for every verb.

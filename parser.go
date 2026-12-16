@@ -154,7 +154,7 @@ func firstInvalid(text string, wantIndex bool) int {
 
 // Parse reads text to the identifier it is: the text in the profile's form, which is the text
 // itself where it is in the form already. It answers a *ConstraintError for a length the parser
-// declines, and a *ParseError for a text that is no identifier, with the zero string. A byte that
+// declines, and a *SyntaxError for a text that is no identifier, with the zero string. A byte that
 // is part of no UTF-8 character is refused, as a lone surrogate is, at its first byte:
 // NOT_START_CHARACTER at 0, and NOT_IDENTIFIER_CHARACTER after that.
 //
@@ -167,9 +167,9 @@ func (p Parser) Parse(text string) (string, error) {
 	case !r.refused:
 		return r.value, nil
 	case r.length:
-		return "", &ConstraintError{Constraint: r.constraint, Limit: r.limit}
+		return "", &ConstraintError{Constraint: r.constraint, Bound: r.limit}
 	}
-	return "", &ParseError{Rule: r.rule, Index: r.index, InForm: r.inForm}
+	return "", &SyntaxError{Rule: r.rule, Index: r.index, InForm: r.inForm}
 }
 
 // Valid reports whether Parse of text answers no error. It allocates nothing for a text that the

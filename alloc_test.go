@@ -100,7 +100,7 @@ func TestARefusalIsOneAllocation(t *testing.T) {
 		t.Errorf("a refusal of a text that the form changed: %.1f", got)
 	}
 	_, err := parser.Parse(text)
-	if pe := err.(*identifier.ParseError); !pe.InForm || pe.Index != 50*2 {
+	if pe := err.(*identifier.SyntaxError); !pe.InForm || pe.Index != 50*2 {
 		t.Errorf("%+v", pe)
 	}
 }
