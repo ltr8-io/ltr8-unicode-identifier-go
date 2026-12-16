@@ -60,14 +60,22 @@ A minor version may add a rule; a caller that matches every rule keeps a default
 
 A byte that is no UTF-8 is refused as a lone surrogate is in the other ports, as
 `NOT_IDENTIFIER_CHARACTER` (or `NOT_START_CHARACTER` at the start), at the first of such bytes and
-before the form is applied. A `*SyntaxError` holds the rule, the index and `InForm`, and no text.
-Where the form changed the text, `InForm` is true and the index points into
-`profile.Normalization().Apply(text)`, which a caller makes for itself where it wants the character.
+before the form is applied. A `*SyntaxError` holds the rule and the index, and no text. The index is
+in bytes of the text the caller passed, and is the start of one of its characters. Where the form
+changed the text, it is the start of the character written whose form holds the character refused:
+a run that the form composes or reorders as one is answered by its start, and a character that the
+form deletes is passed over to the next. A caller that wants the value makes it, with
+`profile.Normalization().Apply(text)` and `profile.Violation` of the result.
 **A position that is none is -1.** A `*SyntaxError` has no field, message or encoding (`%v`, `%+v`,
 `%#v` or `json.Marshal`) that holds a character of the text, so a log of a refusal never writes what
 a user typed. A `Violation`, which `Profile.Violation` and `RestrictedCharacter` answer, holds the
-code point it found as a field and prints none. Whether a refusal may hold the text is the owner's
-to decide, and the family rule holds until he does.
+code point it found as a field and prints none. A refusal holds nothing of the text, the value
+included.
+
+The index of a text that the form changed is found by putting prefixes of the text in the form, and
+not each prefix: a text of n code points is put in the form O(log n) times. A text of 8,192 code
+points refused at its last character under NFKC_CASEFOLD, with a `MaxLength` of 2,048, puts 14
+prefixes in the form (`TestALongTextIsRefusedWithLogarithmicallyManyPrefixesInTheForm`).
 
 ### The forms
 
@@ -235,9 +243,16 @@ order, the longest a parser sorts. The others are U+FDFA, 18 characters out of e
 | `ASCII_CASEFOLD` | 0.15 ms | 0.17 ms | 0.17 ms | 9.8 us | 0.15 ms |
 | `NONE` | 0.14 ms | 0.15 ms | 0.16 ms | 2.9 us | 0.14 ms |
 
-The dearest text found of `Parse` in time on Go 1.27 is "a" and 8,191 of U+1FAF under NFKC_CASEFOLD,
-about 3.1 ms (U+1FAF is one of a tied family of Greek letters with iota subscript), and U+FDFA 8,192
-times under NFKC, about 3.0 ms. On Go 1.26 they take about 3.7 ms and 3.3 ms. The most that `Parse`
+The dearest text found of `Parse` in time on Go 1.27 is a refusal for a character of a text that the
+form changed: the jamo U+1112 U+1175 U+11A8 2,047 times and "!", with a `MaxLength` of 2,048, under
+NFKC_CASEFOLD, about 7.1 ms, against 0.75 ms before the index was found in the text. The form
+composes each three into U+D789, and the index is found by putting 13 prefixes of the text in it,
+each up to the whole (`BenchmarkParseOfALongTextRefusedAtItsLastCharacter`; 4.1 ms under NFC and
+NFKC, and 2.9 ms for "a", 6,191 U+00AD and "!" under NFKC_CASEFOLD). A text that is refused for its
+length, or that is no longer than the ceiling and is read, costs what the table says: the dearest
+of those is "a" and 8,191 of U+1FAF under NFKC_CASEFOLD, about 3.1 ms (U+1FAF is one of a tied
+family of Greek letters with iota subscript), and U+FDFA 8,192 times under NFKC, about 3.0 ms. On
+Go 1.26 they take about 3.7 ms and 3.3 ms. The most that `Parse`
 allocates is 1.52 MB, by U+FDFA under NFKC, 62 times its bytes in 13 allocations, and the most for
 its bytes is U+1F82 and 30 of U+0344 under NFKC_CASEFOLD, 1.33 MB for 16,649 bytes, 80 times, in 288
 allocations. `TestNoQuestionCostsMoreThanItsText` holds both to 100 times.
@@ -281,8 +296,8 @@ functions and methods once:
 ## Choices that the documents left to this port
 
 - `ParserOptions.MaxLength` of 0 is the default length, so that the zero options are a parser.
-- A `*SyntaxError` holds a rule, an index and `InForm`, and no text, until the owner decides whether
-  a refusal may hold the value.
+- A `*SyntaxError` holds a rule and an index into the text passed, and nothing of the text, the
+  value included.
 - `Of`, `Latest` and `Runtime` give a pointer to a copy each time, so that no `Unicode` is shared.
 - `LookAlike` omits the name itself, and answers the name kept of the skeleton.
 - `Script_Extensions` of a character the Go does not assign is the file's set where the version's

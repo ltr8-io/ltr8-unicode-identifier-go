@@ -38,7 +38,7 @@ var wantSurface = []string{
 	"Normalization.MarshalText", "Normalization.String", "Normalization.UnmarshalText", "Of",
 	"OptionError", "OptionError.Detail", "OptionError.Error", "OptionError.Format",
 	"OptionError.Option", "OtherNeutral", "ParagraphSeparator", "ParserError", "SyntaxError", "SyntaxError.Error",
-	"SyntaxError.Format", "SyntaxError.InForm", "SyntaxError.Index", "SyntaxError.Rule",
+	"SyntaxError.Format", "SyntaxError.Index", "SyntaxError.Rule",
 	"ParseVersion", "Parser", "Parser.MarshalText", "Parser.MaxLength",
 	"Parser.MinLength", "Parser.Parse", "Parser.Profile", "Parser.UnmarshalText", "Parser.Valid",
 	"ParserOptions", "ParserOptions.MaxLength", "ParserOptions.MinLength", "PopDirectionalFormat",

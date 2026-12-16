@@ -116,19 +116,18 @@ func (c Constraint) String() string {
 // A SyntaxError holds the rule and the index and no character of the text: what a log of it writes
 // is never what a user typed, however it is printed, and encoding/json writes the same fields.
 //
-// Index counts bytes of the text, or of the text in the profile's form where InForm says so:
-// normalizing can move a character, so where the form changed the text the index points into
-// profile.Normalization().Apply(text), which a caller who wants the character makes for itself. A
-// byte that is part of no UTF-8 character is refused before the form is applied, and its index is
-// in the text.
+// Index counts bytes of the text the caller passed, and is the start of a character of it. Where
+// the form changed the text, it is the start of the character written whose form holds the
+// character refused: the last place at which the form of the text before it is no more than the
+// value up to the refusal, so that a run the form composes or reorders as one is answered by its
+// start, and a character the form deletes is passed over to the next. A caller that wants the
+// value makes it, with profile.Normalization().Apply(text) and Profile.Violation of it.
 type SyntaxError struct {
 	// Rule is one of the six that a parser gives.
 	Rule Rule
-	// Index is where the character refused starts, in bytes. It is 0 for an empty value.
+	// Index is where the character refused starts in the text, in bytes. It is 0 for an empty
+	// value.
 	Index int
-	// InForm says that Index is into the text in the profile's form, which is not the text. It is
-	// false where the text is in the form, and where it is refused before the form is applied.
-	InForm bool
 }
 
 // Error is the rule, where, and nothing of the text.
@@ -152,9 +151,6 @@ func (e *SyntaxError) Error() string {
 		b.WriteString(e.Rule.String())
 	}
 	b.WriteString(" at byte " + itoa(e.Index))
-	if e.InForm {
-		b.WriteString(" of the text in the profile's form")
-	}
 	return b.String()
 }
 

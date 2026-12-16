@@ -291,13 +291,13 @@ func TestARefusalHoldsNoCharacterOfTheText(t *testing.T) {
 	// The text is held in no field and in no message, however the error is printed or encoded.
 	_, err = p.Parse("e\u0301" + secret + "-")
 	var pe *identifier.SyntaxError
-	if !errors.As(err, &pe) || !pe.InForm || pe.Index != len("\u00e9"+secret) {
+	if !errors.As(err, &pe) || pe.Index != len("e\u0301"+secret) {
 		t.Errorf("%+v", pe)
 	}
 	if encoded, err := json.Marshal(pe); err != nil || strings.Contains(string(encoded), secret) {
 		t.Errorf("json.Marshal = %s, %v", encoded, err)
 	}
-	if got := err.Error(); got != "identifier: the medial character ends the text at byte 10 of the text in the profile's form" {
+	if got := err.Error(); got != "identifier: the medial character ends the text at byte 11" {
 		t.Error(got)
 	}
 	v := identifier.Violation{Rule: identifier.RuleNotStartCharacter, Index: 0, CodePoint: '\u00e9'}
@@ -425,10 +425,10 @@ func TestParse(t *testing.T) {
 			t.Errorf("Valid(%q)", text)
 		}
 	}
-	// An index in a refusal is of the value where there is one.
+	// An index in a refusal is of the text, where the form changed it too.
 	_, err := p.Parse("e\u0301\u2603")
 	var pe *identifier.SyntaxError
-	if !errors.As(err, &pe) || pe.Rule != identifier.RuleNotIdentifierCharacter || pe.Index != 2 || !pe.InForm {
+	if !errors.As(err, &pe) || pe.Rule != identifier.RuleNotIdentifierCharacter || pe.Index != 3 {
 		t.Errorf("%+v", pe)
 	}
 	// A text that is no UTF-8 is refused before it is made into a form, at its first byte.
@@ -437,7 +437,7 @@ func TestParse(t *testing.T) {
 		"e\u0301\xff": {int(identifier.RuleNotIdentifierCharacter), 3},
 		"a\ufffd\xff": {int(identifier.RuleNotIdentifierCharacter), 4}} {
 		_, err := p.Parse(text)
-		if !errors.As(err, &pe) || int(pe.Rule) != want[0] || pe.Index != want[1] || pe.InForm {
+		if !errors.As(err, &pe) || int(pe.Rule) != want[0] || pe.Index != want[1] {
 			t.Errorf("Parse(%q) = %+v", text, err)
 		}
 	}

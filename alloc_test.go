@@ -84,9 +84,11 @@ func TestAReadOfATextInItsFormAllocatesNothing(t *testing.T) {
 	}
 }
 
-// A refusal is one allocation: the error. One of a text that the form changed holds the value,
-// whose bytes are the value's and no more.
-func TestARefusalIsOneAllocation(t *testing.T) {
+// A refusal of a text in its form is one allocation: the error. One of a text that the form changed
+// puts prefixes of the text in the form to find the character written, O(log n) of them and not n,
+// and drops them; and only Parse does, since Valid wants no index, and a refusal that names no
+// character, for a length or an empty value, wants none.
+func TestARefusalOfATextInItsFormIsOneAllocation(t *testing.T) {
 	parser := identifier.Parser{}
 	tooLong := strings.Repeat("a", 300)
 	if got := allocs(func() { _, sinkError = parser.Parse("1abc") }); got != 1 {
@@ -96,12 +98,51 @@ func TestARefusalIsOneAllocation(t *testing.T) {
 		t.Errorf("a refusal for the length: %.1f", got)
 	}
 	text := strings.Repeat("e\u0301", 50) + "!"
-	if got := allocs(func() { _, sinkError = parser.Parse(text) }); got > 6 {
-		t.Errorf("a refusal of a text that the form changed: %.1f", got)
+	wide, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MaxLength: identifier.UpperMaxLength})
+	if err != nil {
+		t.Fatal(err)
 	}
-	_, err := parser.Parse(text)
-	if pe := err.(*identifier.SyntaxError); !pe.InForm || pe.Index != 50*2 {
+	small := allocs(func() { _, sinkError = wide.Parse(text) })
+	// Sixteen times the text puts O(log n) more prefixes in the form, and not n: a handful more
+	// allocations, where a scan of every prefix makes 1,500 more.
+	larger := strings.Repeat("e\u0301", 800) + "!"
+	big := allocs(func() { _, sinkError = wide.Parse(larger) })
+	t.Logf("%.0f allocations for 51 code points, %.0f for 801 code points", small, big)
+	if small > 32 || big > small+30 {
+		t.Errorf("a refusal of a text that the form changed: %.1f, and %.1f for sixteen times the text", small, big)
+	}
+	_, err = parser.Parse(text)
+	if pe := err.(*identifier.SyntaxError); pe.Index != 50*3 {
 		t.Errorf("%+v", pe)
+	}
+	// Valid finds no index, so it puts no prefix in the form.
+	for name, f := range map[string]func(){
+		"Valid of the text":        func() { sinkBool = wide.Valid(text) },
+		"Valid of the larger text": func() { sinkBool = wide.Valid(larger) },
+	} {
+		if got := allocs(f); got > 6 {
+			t.Errorf("%s: %.1f allocations", name, got)
+		}
+	}
+	// A refusal that names no character wants no index: an empty value, and a length.
+	folding, err := identifier.NewProfile(identifier.ProfileOptions{Normalization: identifier.NFKCCasefold})
+	if err != nil {
+		t.Fatal(err)
+	}
+	folded, err := identifier.NewParser(folding, identifier.ParserOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, input := range map[string]string{
+		"an empty value":   "\u00ad\u00ad",
+		"a length refusal": strings.Repeat("A", 300),
+	} {
+		if got := allocs(func() { _, sinkError = folded.Parse(input) }); got > 6 {
+			t.Errorf("%s: %.1f allocations", name, got)
+		}
+		if got := allocs(func() { sinkBool = folded.Valid(input) }); got > 6 {
+			t.Errorf("Valid of %s: %.1f allocations", name, got)
+		}
 	}
 }
 
