@@ -21,6 +21,7 @@ func FuzzRead(f *testing.F) {
 		"paypal", "p\u0430ypal", "a-b", "a--b", "a-", "\xff", "a\xc3", "a\xed\xa0\x80", "\u212b", "\ufb01", "\u1d15e", "a\u0301\u0316\u0301",
 		"q" + strings.Repeat("\u0316", 31), "q" + strings.Repeat("\u0316", 15) + "\u00ad\u200c" + strings.Repeat("\u0316", 16),
 		"q" + strings.Repeat("\u0316\u034f", 16), "\uff9e\uff9f" + strings.Repeat("\u0344", 29) + "\xff" + strings.Repeat("\u0344", 40), "\U0001d15e\u200c", strings.Repeat("a", 257), strings.Repeat("a", 8193), strings.Repeat("\u00ad", 8193), "\u3164", "a b", "\u00b7",
+		"\uff9e\uff9f\u034e" + strings.Repeat("\u0344", 27),
 	} {
 		for _, o := range []byte{0, 1, 2, 3, 4, 5, 6} {
 			f.Add(text, o, uint16(0), uint16(0), "-.", "", "")
@@ -72,7 +73,15 @@ func FuzzRead(f *testing.F) {
 			// The value is read again by a parser of no least length and the greatest greatest: a
 			// form may make a text shorter than it, and the parser may have been raised.
 			plain, _ := identifier.NewParser(profile, identifier.ParserOptions{MaxLength: identifier.UpperMaxLength})
-			if again, err := plain.Parse(value); err != nil || again != value {
+			if at, found := runOfMarksOracle(value); found {
+				// A form may lengthen a run past 30 that the text, as written, did not have, and
+				// the count is of the text as written (the hub's docs/answers.md, Marks in a
+				// row): the value is refused as a text, at the run's first mark.
+				var le *identifier.LimitError
+				if _, err := plain.Parse(value); !errors.As(err, &le) || le.Limit != identifier.LimitMarksInARow || le.Index != at {
+					t.Fatalf("%q: the value %q has a run of marks at %d, and is read again as %v", text, value, at, err)
+				}
+			} else if again, err := plain.Parse(value); err != nil || again != value {
 				t.Fatalf("%q: the value %q is read again as %q, %v", text, value, again, err)
 			}
 			if end := profile.IdentifierEnd(value, 0); end != len(value) {
