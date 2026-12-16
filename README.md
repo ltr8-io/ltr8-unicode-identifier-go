@@ -8,7 +8,8 @@ identifier with a parser, and tells a caller why and where a text is refused.
 
 It is the Go port of the ltr8-unicode-identifier project, one library in several languages, whose
 hub is [ltr8-io/ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier). The
-documentation of the ltr8 libraries is published at https://ltr8.io. Nothing is released.
+documentation of the ltr8 libraries is published at https://ltr8.io, and this port's page is
+https://ltr8.io/unicode-identifier/go/. Nothing is released.
 
 ```go
 import identifier "ltr8.io/unicode-identifier"
@@ -224,14 +225,15 @@ The form is put on the whole of a text that passes both, whatever the greatest l
 value's length is judged after.
 
 The ceiling guards the cost of the form, and the run of marks guards what the form costs most, the
-reordering of marks. A text of marks in runs of more than 30 was the dearest of the ceiling, and is
-refused now at its first mark. These are the dearest that a parser reads, each of 8,192 code points,
-read by a parser of the greatest length 2,048, so that the value is refused for its length after the
-form has been put on all of it. The first is U+1F82 and 30 of U+0344, and again and again, to 8,192
-code points: each group is a starter and 30 marks, and makes 63 non-starters in a row to put in
-order, the longest a parser sorts. The others are U+FDFA, 18 characters out of each under NFKC, and
-"a" and 8,191 of U+1FAF, which NFKC_CASEFOLD makes two code points of each and composes. The best of
-8 runs of `BenchmarkParseAtTheCeiling`, on the same machine, and the first text again on Go 1.26:
+reordering of marks. A text of marks in runs of more than 30 would be the dearest of the ceiling,
+and is refused at its first mark. These are the dearest that a parser reads, each of 8,192 code
+points, read by a parser of the greatest length 2,048, so that the value is refused for its length
+after the form has been put on all of it. The first is U+1F82 and 30 of U+0344, and again and again,
+to 8,192 code points: each group is a starter and 30 marks, and makes 63 non-starters in a row to
+put in order, the longest a parser sorts. The others are U+FDFA, 18 characters out of each under
+NFKC, and "a" and 8,191 of U+1FAF, which NFKC_CASEFOLD makes two code points of each and composes.
+The best of 8 runs of `BenchmarkParseAtTheCeiling`, on the same machine, and the first text again on
+Go 1.26:
 
 | Form | U+1F82 and 30 of U+0344 | U+FDFA | "a" and U+1FAF | 8,192 letters of ASCII | Go 1.26, U+1F82 and U+0344 |
 |---|---:|---:|---:|---:|---:|
@@ -245,7 +247,7 @@ order, the longest a parser sorts. The others are U+FDFA, 18 characters out of e
 
 The dearest text found of `Parse` in time on Go 1.27 is a refusal for a character of a text that the
 form changed: the jamo U+1112 U+1175 U+11A8 2,047 times and "!", with a `MaxLength` of 2,048, under
-NFKC_CASEFOLD, about 7.1 ms, against 0.75 ms before the index was found in the text. The form
+NFKC_CASEFOLD, about 7.1 ms. The form
 composes each three into U+D789, and the index is found by putting 13 prefixes of the text in it,
 each up to the whole (`BenchmarkParseOfALongTextRefusedAtItsLastCharacter`; 4.1 ms under NFC and
 NFKC, and 2.9 ms for "a", 6,191 U+00AD and "!" under NFKC_CASEFOLD). A text that is refused for its
@@ -266,7 +268,7 @@ of 220 and so on down) is refused in 37 us, one in descending runs of two in 28 
 alternates two in 28 us, under every form, by `BenchmarkParseOfARunOfMarksRefused`. Most of that is
 counting the 8,192 code points for the ceiling. A letter and 8,191 of U+0F81, or on Go 1.27 of
 U+16127, is of that kind, and is refused in 44 us (U+0F81) and 67 us (U+16127): each is a mark,
-and each was the dearest text before.
+and each would be the dearest text without the limit.
 
 The dearest run in memory is one that `norm` cuts. Those are the characters of class 0 that compose
 backward, 101 on 17.0 and 80 on 15.0, and U+0F81. `TestNoRunThatNormCutsCostsMoreThanItsText` tries
