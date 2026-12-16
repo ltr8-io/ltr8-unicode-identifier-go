@@ -19,7 +19,7 @@ import identifier "ltr8.io/unicode-identifier"
 ```go
 parser, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{})
 name, err := parser.Parse("cafe\u0301") // "caf\u00e9", in NFC
-_, err = parser.Parse("user-name")      // *ParseError: NOT_IDENTIFIER_CHARACTER at byte 4
+_, err = parser.Parse("user-name")      // *SyntaxError: NOT_IDENTIFIER_CHARACTER at byte 4
 
 u := identifier.Latest()
 u.Skeleton("paypal") == u.Skeleton("p\u0430ypal") // true: a Cyrillic a
@@ -34,8 +34,11 @@ no addition and NFC. `NewProfile` refuses a profile that admits nothing or is am
 
 ### What a refusal says
 
-`Parse` refuses with a `*ParseError`, which holds a `Rule` and a byte `Index`, or a
-`*ConstraintError` for the length. The rules, in the order they are judged:
+`Parse` refuses with a `*SyntaxError`, which holds a `Rule` and a byte `Index`, or a
+`*ConstraintError` for the length, which holds the figure it held the text to as `Bound`. Both are a
+`ParserError`, an interface that these two types alone implement: `errors.As` finds either by it,
+and a type switch over one has a `default`, since a later version may add a kind. The rules, in the
+order they are judged:
 
 | Rule | A character that |
 |---|---|
@@ -50,10 +53,10 @@ A minor version may add a rule; a caller that matches every rule keeps a default
 
 A byte that is no UTF-8 is refused as a lone surrogate is in the other ports, as
 `NOT_IDENTIFIER_CHARACTER` (or `NOT_START_CHARACTER` at the start), at the first of such bytes and
-before the form is applied. A `*ParseError` holds the rule, the index and `InForm`, and no text.
+before the form is applied. A `*SyntaxError` holds the rule, the index and `InForm`, and no text.
 Where the form changed the text, `InForm` is true and the index points into
 `profile.Normalization().Apply(text)`, which a caller makes for itself where it wants the character.
-**A position that is none is -1.** A `*ParseError` has no field, message or encoding (`%v`, `%+v`,
+**A position that is none is -1.** A `*SyntaxError` has no field, message or encoding (`%v`, `%+v`,
 `%#v` or `json.Marshal`) that holds a character of the text, so a log of a refusal never writes what
 a user typed. A `Violation`, which `Profile.Violation` and `RestrictedCharacter` answer, holds the
 code point it found as a field and prints none. Whether a refusal may hold the text is the owner's
@@ -214,7 +217,7 @@ functions and methods once:
 ## Choices that the documents left to this port
 
 - `ParserOptions.MaxLength` of 0 is the default length, so that the zero options are a parser.
-- A `*ParseError` holds a rule, an index and `InForm`, and no text, until the owner decides whether
+- A `*SyntaxError` holds a rule, an index and `InForm`, and no text, until the owner decides whether
   a refusal may hold the value.
 - `Of`, `Latest` and `Runtime` give a pointer to a copy each time, so that no `Unicode` is shared.
 - `LookAlike` omits the name itself, and answers the name kept of the skeleton.

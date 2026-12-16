@@ -187,12 +187,12 @@ func TestAByteOfNoUTF8IsNoCharacterOfAProfileThatAddsU_FFFD(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for text, want := range map[string]identifier.ParseError{
+	for text, want := range map[string]identifier.SyntaxError{
 		"a\xff": {Rule: identifier.RuleNotIdentifierCharacter, Index: 1},
 		"\xff":  {Rule: identifier.RuleNotStartCharacter, Index: 0},
 	} {
 		_, err := parser.Parse(text)
-		var pe *identifier.ParseError
+		var pe *identifier.SyntaxError
 		if !errors.As(err, &pe) || *pe != want {
 			t.Errorf("Parse(%q) = %v, want %+v", text, err, want)
 		}

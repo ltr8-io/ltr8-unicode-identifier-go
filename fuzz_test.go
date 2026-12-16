@@ -69,7 +69,7 @@ func FuzzRead(f *testing.F) {
 				t.Fatalf("%q: the identifier ends at %d of %d", value, end, len(value))
 			}
 		} else {
-			var pe *identifier.ParseError
+			var pe *identifier.SyntaxError
 			var ce *identifier.ConstraintError
 			switch {
 			case errors.As(err, &pe):
@@ -87,7 +87,7 @@ func FuzzRead(f *testing.F) {
 					t.Fatalf("%q: a rule %v", text, pe.Rule)
 				}
 			case errors.As(err, &ce):
-				if n := codePoints(text); ce.Constraint == identifier.MaxLength && n <= ce.Limit || ce.Constraint == identifier.MinLength && n >= ce.Limit {
+				if n := codePoints(text); ce.Constraint == identifier.MaxLength && n <= ce.Bound || ce.Constraint == identifier.MinLength && n >= ce.Bound {
 					t.Fatalf("%q: refused for its length by %v", text, ce)
 				}
 			default:

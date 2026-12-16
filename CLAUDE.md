@@ -34,8 +34,9 @@ Six rules are the project's:
   and never by what another port answers. What the hub does not answer is asked there.
 - **The value's type is the host's, where it has one**: a text is a `string`, a code point a
   `rune`. What no host type holds is the library's own: `Profile`, `Parser`, `Unicode`.
-- **A read refuses with a typed error** that carries a stable rule and an index: `*ParseError`,
-  `*ConstraintError`. They are the contract between ports; the message is this port's own.
+- **A read refuses with a typed error** that carries a stable rule and an index: `*SyntaxError`,
+  `*ConstraintError`. They are the contract between ports; the message is this port's own. Both
+  are a `ParserError`, which only they implement (`TestARefusalIsAParserError`).
 - **A change starts from an issue at the hub**, which a commit and a pull request name as
   `Refs ltr8-io/ltr8-unicode-identifier#N` and never close: an issue that names ports is closed at
   the hub, when its fix is released in every port it names. No issue is opened here, and no pull
@@ -205,7 +206,7 @@ Each is easy to break silently; the test that holds it is named.
   (`TestAQuestionReadsOnlyWhatItNeeds`). The limits are held at, one under and one over with
   characters of one to four bytes and with subparts such as `E2 82` and `F0 9F 98`
   (`TestALengthIsInCodePoints`).
-- **A refusal holds no character of the text.** A `ParseError` is a rule, an index and whether the
+- **A refusal holds no character of the text.** A `SyntaxError` is a rule, an index and whether the
   index is into the text in the profile's form (`InForm`), and no text: its message is compared
   whole, and neither `%v`, `%+v`, `%#v` nor `json.Marshal` of an error prints a character of the
   text (`TestARefusalHoldsNoCharacterOfTheText`), and a refusal at a character beyond ASCII, at

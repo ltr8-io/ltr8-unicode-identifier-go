@@ -5,6 +5,12 @@ same in every port; its patch is this port's own.
 
 ## Unreleased
 
+- Changed: the refusals of a read are a `ParserError`, an interface that `*SyntaxError` and
+  `*ConstraintError` alone implement, the target of `errors.As` for either; a later version may add
+  a kind, so a switch over it has a default. `*ParseError` is `*SyntaxError`, and
+  `ConstraintError.Limit` is `Bound`, the figure the length was held to. The conformance suite is
+  pinned to the hub's `main` of 2026-12-16, which lists no limit of this library. (`Refs
+  ltr8-io/ltr8-unicode-identifier#62`)
 - The first implementation, from the hub's issue
   [ltr8-io/ltr8-unicode-identifier#42](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/42):
   the identifier properties of UAX #31, the normalization forms of UAX #15, the profiles,
