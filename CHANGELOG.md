@@ -13,7 +13,7 @@ same in every port; its patch is this port's own.
   form, `NONE` and `ASCII_CASEFOLD` among them, and no option moves it. It bounds what the form's
   reordering costs. It is judged after the input ceiling and a byte that is no UTF-8, and before
   the form, the value's length and the profile. The conformance suite is pinned to the hub's
-  `main` at 4e45e04baed870c9b3b8e923675bf8d7198b175b, which adds the
+  `main` at da91fab6b9def6e69d3d4793e67a583c288eb934, which adds the
   `choice-marks-in-a-row` family. (`Refs ltr8-io/ltr8-unicode-identifier#34`)
 - Changed: a parser's `MinLength` and `MaxLength` count the value, which is the text in the
   profile's form, and no longer the text as it is given: `e` and U+0301 are one code point under

@@ -36,12 +36,12 @@ var formats = map[string]suiteFormat{"identifier": identifierFormat}
 // The cases of the suite at the commit that scripts/fetch-references.sh pins, by family, as the
 // hub's README counts them. A moved pin changes them, and shows here what it brings.
 var wantCases = map[string]int{
-	"choice-ceiling": 38, "choice-lengths": 101, "choice-marks-in-a-row": 234, "choice-octets": 257, "choice-surrogates": 39, "first-fault": 27, "forms": 238, "joiners": 107,
+	"choice-ceiling": 38, "choice-lengths": 101, "choice-marks-in-a-row": 342, "choice-octets": 257, "choice-surrogates": 39, "first-fault": 27, "forms": 238, "joiners": 107,
 	"long-runs": 98, "no-joiners": 11, "options": 108, "profiles": 160, "properties": 466, "sampled": 60, "shapes": 85,
 	"values": 74,
 }
 
-const wantCasesTotal = 2103
+const wantCasesTotal = 2211
 
 var wantFormats = map[string]int{"identifier": wantCasesTotal}
 

@@ -1034,3 +1034,20 @@ func TestARunIsJudgedBeforeEveryForm(t *testing.T) {
 		}
 	}
 }
+
+// The count of marks is of the text as written, so a text of 30 is read, and its value, which NFKC
+// lengthens to 57 marks in a row, is refused when it is read again.
+func TestAValueWhoseFormLengthenedARunIsRefusedWhenReadAgain(t *testing.T) {
+	profile := profileOf(t, identifier.ProfileOptions{Normalization: identifier.NFKC, StartAdd: "\u3099"})
+	p, err := identifier.NewParser(profile, identifier.ParserOptions{MaxLength: identifier.UpperMaxLength})
+	must(t, err)
+	text := "\uff9e\uff9f\u034e" + strings.Repeat("\u0344", 27)
+	value, err := p.Parse(text)
+	if err != nil || value != profile.Normalization().Apply(text) {
+		t.Fatalf("the text of 30 marks: %q, %v", value, err)
+	}
+	var le *identifier.LimitError
+	if _, err := p.Parse(value); !errors.As(err, &le) || le.Limit != identifier.LimitMarksInARow || le.Index != 0 {
+		t.Errorf("the value of %d code points read again: %v", len([]rune(value)), err)
+	}
+}
