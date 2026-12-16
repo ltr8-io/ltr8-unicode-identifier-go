@@ -16,8 +16,8 @@
 // over the ceiling or with a longer run of marks.
 //
 // A refusal holds no character of the text it refuses, in a message, a field or a printed or
-// encoded form. Where the form changed the text, the index of a refusal is into the text in the
-// form, and the refusal says so in its field InForm.
+// encoded form. The index of a refusal is into the text the caller passed, where the form changed
+// it too: it is the start of the character written whose form holds the one refused.
 //
 // # Texts and indexes
 //

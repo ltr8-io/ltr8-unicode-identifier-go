@@ -76,7 +76,7 @@ type plant struct{ name, id, old, replacement string }
 // A reader that passed a wrong answer would hold the library to nothing. Each plant is a wrong
 // answer in a copy of the cases, in a case that nothing else would refuse, and each member that a
 // case can state has one: the input, the octets, each option, the accepted value, the reason, the
-// index, the value a refusal carries, the constraint, and the verdict. The reader is judgeHub, as
+// index, the constraint, and the verdict. The reader is judgeHub, as
 // it is for the suite, and it must fail the very case, and read the copy without a fault.
 func TestAPlantedWrongAnswerFailsTheReader(t *testing.T) {
 	control := plantedHub(t, func(string) {})
@@ -93,9 +93,8 @@ func TestAPlantedWrongAnswerFailsTheReader(t *testing.T) {
 		{"a reason", "first-fault.plain.3", `"reason": "NOT_IDENTIFIER_CHARACTER"`, `"reason": "NOT_START_CHARACTER"`},
 		{"an index", "first-fault.plain.3", `"index": 1`, `"index": 3`},
 		{"an index, one less", "first-fault.plain.3", `"index": 1`, `"index": 0`},
-		{"a value of a refusal", "values.nfc.1", `"value": "\u00e9!"`, `"value": "\u00e9?"`},
-		{"no value of a refusal", "values.nfc.1", `, "value": "\u00e9!"`, ``},
-		{"an index into the value", "values.nfc.3", `"index": 2`, `"index": 3`},
+		{"an index into the value, not the text", "values.nfc.1", `"index": 2`, `"index": 1`},
+		{"an index into the text, one past", "values.nfc.3", `"index": 4`, `"index": 5`},
 		{"a constraint", "sampled.text.2", `"constraint": "min_length"`, `"constraint": "max_length"`},
 		{"an accepted text refused", "choice-lengths.default.1", `"accepted": "`, `"refused": {"constraint": "max_length"}, "x": "`},
 		{"a refused text accepted", "profiles.ascii.3", `"refused": {"reason": "NOT_START_CHARACTER", "index": 0}`, `"accepted": "_"`},

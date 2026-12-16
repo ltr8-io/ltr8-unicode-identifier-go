@@ -196,8 +196,8 @@ Each is easy to break silently; the test that holds it is named.
   judged first against the input ceiling of 8,192 code points, as given; then a byte that is no
   UTF-8, at the first of them; then more than 30 marks in a row, as given; then the form, once;
   then the value's length, in code points, min then max; then each character. `MaxLength` of 0 is
-  the default, 256. The lengths, the options that make no parser, the value a refusal carries and
-  the index into it are held by the suite and by `TestParse`, `TestParserOptions` and
+  the default, 256. The lengths, the options that make no parser, and the index
+  into the text are held by the suite and by `TestParse`, `TestParserOptions` and
   `TestAnIncoherentProfileIsRefused`.
 - **The ceiling is a limit, and no length option moves it.** A text over 8,192 code points is a
   `*LimitError`: `Limit` `INPUT_LENGTH`, `Bound` 8192 and the byte `Index` of the 8,193rd code
@@ -237,14 +237,29 @@ Each is easy to break silently; the test that holds it is named.
   27 of U+0344 are read under NFKC, whose value holds 57 marks in a row and is refused as a text
   (`TestAValueWhoseFormLengthenedARunIsRefusedWhenReadAgain`; `FuzzRead` holds any other value to
   reading again as itself).
-- **A refusal holds no character of the text.** A `SyntaxError` is a rule, an index and whether the
-  index is into the text in the profile's form (`InForm`), and no text: its message is compared
-  whole, and neither `%v`, `%+v`, `%#v` nor `json.Marshal` of an error prints a character of the
-  text (`TestARefusalHoldsNoCharacterOfTheText`), and a refusal at a character beyond ASCII, at
-  bytes that are no UTF-8, for a length and for a limit holds none written or escaped
+- **A refusal holds no character of the text.** A `SyntaxError` is a rule and an index, and no text
+  and no value: its message is compared whole, and neither `%v`, `%+v`, `%#v` nor `json.Marshal` of
+  an error prints a character of the text (`TestARefusalHoldsNoCharacterOfTheText`), and a refusal
+  at a character beyond ASCII, at bytes that are no UTF-8, for a length and for a limit holds none
+  written or escaped
   (`TestNoRefusalHoldsACharacterOfTheTextWrittenOrEscaped`). A `Violation`, which a question
-  answers, holds the code point it found and prints none. Whether a refusal may hold the value is
-  the owner's to decide, and the family rule holds until he does.
+  answers, holds the code point it found and prints none. A refusal holds the value in no field
+  (the owner, 2026-12-17, ltr8-io/ltr8-unicode-identifier#58).
+- **A refusal's index is into the text the caller passed**, in bytes, and where the form changed
+  the text it is the start of the character written whose form holds the one refused: `writtenIndex`
+  of `written.go`, which the Java's `WrittenIndex` is. It bisects the code point boundaries by the
+  length of each prefix's form, on two properties of the forms that
+  `TestTheFormsOfPrefixesAreWhatTheBisectionAssumes` holds over every form: a prefix whose form is
+  the value's ends a segment, and a prefix's form is at most `shrink` (4) bytes longer than a later
+  one that is the value's. `TestTheFormOfALongerPrefixCanBeShorter` holds why the length is no key
+  alone. The index is held to the cases of the hub and to the Java's rows
+  (`TestARefusalInTheFormIsAtTheCharacterWrittenThatItCameFrom`), to the longest value under each
+  form (`TestTheLongestValueIsRefusedAtItsLastCharacter`), to a run the form makes as one
+  (`TestALongRunTheFormMakesAsOneIsAnsweredByItsStart`), to the scan of every prefix over random
+  texts (`TestARandomTextIsRefusedWhereTheScanOfEveryPrefixRefusesIt`), to O(log n) prefixes in the
+  form (`TestALongTextIsRefusedWithLogarithmicallyManyPrefixesInTheForm`), and to holding nothing
+  of the text (`TestARefusalOfAChangedTextHoldsNothingOfIt`). A caller that wants the value makes
+  it with `Normalization().Apply` and `Profile.Violation`.
 - **`Adds` answers the medial characters too**, and a profile's sets are canonical: two profiles of
   the same sets are `==` whatever order and repeats they were declared with, and the zero profile
   is the plain one (`TestAddsHoldsTheMedialCharacters`, `TestProfilesOfTheSameSetsAreEqual`).

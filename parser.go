@@ -101,7 +101,6 @@ type reading struct {
 	bound      int
 	rule       Rule
 	index      int
-	inForm     bool
 }
 
 // read judges a text in the order of docs/parser.md of the hub: its length in code points against
@@ -137,10 +136,16 @@ func (p Parser) read(text string, wantIndex bool) reading {
 		return reading{refused: true, length: true, constraint: MaxLength, bound: max}
 	}
 	if value == "" {
-		return reading{refused: true, rule: RuleEmpty, inForm: value != text}
+		return reading{refused: true, rule: RuleEmpty}
 	}
 	if v, bad := p.profile.judge(value); bad {
-		return reading{refused: true, rule: v.Rule, index: v.Index, inForm: value != text}
+		index := v.Index
+		if wantIndex && value != text {
+			// The index is into the text the caller wrote, and the form moved the character: the
+			// text's own place of the value's character is found by the form of its prefixes.
+			index = writtenIndex(text, p.profile.norm, value, index)
+		}
+		return reading{refused: true, rule: v.Rule, index: index}
 	}
 	return reading{value: value}
 }
@@ -259,7 +264,7 @@ func (p Parser) Parse(text string) (string, error) {
 	case r.length:
 		return "", &ConstraintError{Constraint: r.constraint, Bound: r.bound}
 	}
-	return "", &SyntaxError{Rule: r.rule, Index: r.index, InForm: r.inForm}
+	return "", &SyntaxError{Rule: r.rule, Index: r.index}
 }
 
 // Valid reports whether Parse of text answers no error. It allocates nothing for a text that the

@@ -93,15 +93,8 @@ func FuzzRead(f *testing.F) {
 			var le *identifier.LimitError
 			switch {
 			case errors.As(err, &pe):
-				subject := text
-				if pe.InForm {
-					subject = form.Apply(text)
-					if subject == text {
-						t.Fatalf("%q: an index into the form that is the text", text)
-					}
-				}
-				if pe.Index < 0 || pe.Index > len(subject) || !utf8.ValidString(subject[:pe.Index]) {
-					t.Fatalf("%q: an index of %d into %q", text, pe.Index, subject)
+				if pe.Index < 0 || pe.Index > len(text) || !utf8.ValidString(text[:pe.Index]) {
+					t.Fatalf("%q: an index of %d into the text", text, pe.Index)
 				}
 				if pe.Rule < identifier.RuleEmpty || pe.Rule > identifier.RuleMedialAtEnd || pe.Rule == identifier.RuleNotNormalized {
 					t.Fatalf("%q: a rule %v", text, pe.Rule)
