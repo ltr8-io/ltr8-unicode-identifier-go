@@ -575,8 +575,8 @@ func TestTheZeroValuesAnswerAsTheHostDoes(t *testing.T) {
 	}
 }
 
-// What a parser refuses for its length names the limit that it broke.
-func TestAConstraintNamesItsLimit(t *testing.T) {
+// What a parser refuses for its length names the bound that it broke.
+func TestAConstraintNamesItsBound(t *testing.T) {
 	p, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MinLength: 3, MaxLength: 5})
 	if err != nil {
 		t.Fatal(err)
@@ -845,5 +845,145 @@ func TestNoRefusalHoldsACharacterOfTheTextWrittenOrEscaped(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// A text with more than 30 marks in a row is refused as a limit at the run's first mark, under
+// every form and profile, counted in the text as it is given: the 31st mark refuses and the 30th
+// does not, a default ignorable that is no mark neither counts nor ends a run, and U+FF9E and
+// U+FF9F count.
+func TestMarksInARowAreALimit(t *testing.T) {
+	mark := func(n int) string { return strings.Repeat("\u0301", n) }
+	for _, tc := range []struct {
+		name  string
+		text  string
+		index int // The byte of the run's first mark, or -1 where the text reads.
+	}{
+		{"30 marks", "q" + mark(30), -1},
+		{"31 marks", "q" + mark(31), 1},
+		{"31 marks at the start", mark(31), 0},
+		{"31 marks after a two-byte letter", "\u00e9" + mark(31), 2},
+		{"two runs of 30 and a letter", "q" + mark(30) + "r" + mark(30), -1},
+		{"a second run of 31", "q" + mark(30) + "r" + mark(31), 1 + 60 + 1},
+		{"a soft hyphen between runs of 15 and 16", "q" + mark(15) + "\u00ad" + mark(16), 1},
+		{"a joiner and a tag between", "q" + mark(15) + "\u200d\U000E0041" + mark(16), 1},
+		{"U+034F, a default ignorable that is a mark, counts", "q" + strings.Repeat("\u0316\u034f", 16), 1},
+		{"U+FE0F, a variation selector that is a mark, counts", "q" + mark(30) + "\ufe0f", 1},
+		{"U+FF9E and U+FF9F count", "\u30ab" + strings.Repeat("\uff9e\uff9f", 15) + "\uff9e", 3},
+		{"30 of them do not", "\u30ab" + strings.Repeat("\uff9e\uff9f", 15), -1},
+		{"a letter ends the run", "q" + mark(30) + "r" + mark(30), -1},
+		{"a space ends the run", "q" + mark(30) + " " + mark(30), -1},
+		{"U+FFFD ends the run", "q" + mark(30) + "\ufffd" + mark(30), -1},
+		{"U+309B is no mark", "\u3099" + strings.Repeat("\u309b", 40), -1},
+		{"an enclosing mark counts", "q" + strings.Repeat("\u20dd", 31), 1},
+		{"a spacing mark counts", "q" + strings.Repeat("\u0903", 31), 1},
+	} {
+		for _, form := range []identifier.Normalization{identifier.NFC, identifier.NFD, identifier.NFKC, identifier.NFKD,
+			identifier.NFKCCasefold, identifier.ASCIICasefold, identifier.NoNormalization} {
+			profile := profileOf(t, identifier.ProfileOptions{Normalization: form, StartBase: identifier.NoBase,
+				ContinueBase: identifier.NoBase, StartAdd: "q\u00e9\u30ab\u0301\u0903\u3099\u309b\ufffd \u20dd", Medial: "r"})
+			p, err := identifier.NewParser(profile, identifier.ParserOptions{MaxLength: identifier.UpperMaxLength})
+			must(t, err)
+			_, err = p.Parse(tc.text)
+			var le *identifier.LimitError
+			isLimit := errors.As(err, &le) && le.Limit == identifier.LimitMarksInARow
+			if tc.index < 0 {
+				if isLimit {
+					t.Errorf("%s under %v: %v", tc.name, form, err)
+				}
+				continue
+			}
+			if !isLimit || le.Bound != 30 || le.Index != tc.index || p.Valid(tc.text) {
+				t.Errorf("%s under %v: %v, want the limit MARKS_IN_A_ROW of 30 at %d", tc.name, form, err, tc.index)
+			}
+		}
+	}
+}
+
+// The run is judged after the ceiling and a byte that is no UTF-8, wherever the run stands, and
+// before the form, the value's length and the profile.
+func TestMarksInARowAreJudgedInTheirPlaceInTheOrder(t *testing.T) {
+	run := "q" + strings.Repeat("\u0301", 31)
+	p, err := identifier.NewParser(profileOf(t, identifier.ProfileOptions{Normalization: identifier.NFKCCasefold}),
+		identifier.ParserOptions{MinLength: 100, MaxLength: 100})
+	must(t, err)
+	var le *identifier.LimitError
+	var pe *identifier.SyntaxError
+	// The ceiling first: a text of 8,193 code points that holds the run is refused for its length.
+	if _, err := p.Parse(run + strings.Repeat("a", 8193-32)); !errors.As(err, &le) || le.Limit != identifier.LimitInputLength {
+		t.Errorf("a run in a text over the ceiling: %v", err)
+	}
+	// A byte that is no UTF-8 before, in and after the run is refused for its place.
+	for _, tc := range []struct {
+		text  string
+		index int
+	}{
+		{"\xff" + run, 0},
+		{"q" + strings.Repeat("\u0301", 10) + "\xff" + strings.Repeat("\u0301", 30), 21},
+		{run + "\xff", 1 + 62},
+		{run + "a\xe2\x82", 1 + 62 + 1},
+	} {
+		if _, err := p.Parse(tc.text); !errors.As(err, &pe) || pe.Index != tc.index {
+			t.Errorf("%.8q: %v, want a syntax error at %d", tc.text, err, tc.index)
+		}
+	}
+	// The run before the form, the value's length and the profile.
+	if _, err := p.Parse(run); !errors.As(err, &le) || le.Limit != identifier.LimitMarksInARow {
+		t.Errorf("a run under a length of 100: %v", err)
+	}
+	if _, err := p.Parse("1" + strings.Repeat("\u0301", 31)); !errors.As(err, &le) || le.Limit != identifier.LimitMarksInARow {
+		t.Errorf("a run after a digit: %v", err)
+	}
+	// A run that NFC would compose is refused all the same, and a text of runs of 30 is not.
+	nfc := profileOf(t, identifier.ProfileOptions{})
+	q, err := identifier.NewParser(nfc, identifier.ParserOptions{})
+	must(t, err)
+	if _, err := q.Parse("e" + strings.Repeat("\u0301", 31)); !errors.As(err, &le) || le.Index != 1 {
+		t.Errorf("e and 31 acute accents: %v", err)
+	}
+	// 16 of U+0344, whose NFD holds 32 marks in a row, is read.
+	if _, err := q.Parse("q" + strings.Repeat("\u0344", 16)); err != nil {
+		t.Errorf("q and 16 of U+0344: %v", err)
+	}
+	// The index counts bytes, and the ceiling's 8,192 code points hold a run at their end.
+	text := strings.Repeat("\u00e9", 8192-31) + strings.Repeat("\u0301", 31)
+	if _, err := q.Parse(text); !errors.As(err, &le) || le.Limit != identifier.LimitMarksInARow || le.Index != 2*(8192-31) {
+		t.Errorf("a run at the end of 8,192 code points: %v", err)
+	}
+}
+
+// The message of a limit of marks says the figure and where, and none of the text.
+func TestAMarksInARowErrorHoldsNothingOfTheText(t *testing.T) {
+	p, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{})
+	must(t, err)
+	_, err = p.Parse("\u00e9" + strings.Repeat("\u0301", 31))
+	var le *identifier.LimitError
+	if !errors.As(err, &le) || *le != (identifier.LimitError{Limit: identifier.LimitMarksInARow, Bound: 30, Index: 2}) {
+		t.Fatalf("%#v, %v", le, err)
+	}
+	if err.Error() != "identifier: the text has more than 30 marks in a row, at byte 2" {
+		t.Errorf("the message is %q", err)
+	}
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%d"} {
+		if out := fmt.Sprintf(verb, le); strings.ContainsAny(out, "\u00e9\u0301") {
+			t.Errorf("%s writes %q", verb, out)
+		}
+	}
+	for _, tc := range []struct {
+		err  identifier.LimitError
+		want string
+	}{
+		{identifier.LimitError{Limit: identifier.LimitMarksInARow, Bound: 30, Index: 5}, "identifier: the text has more than 30 marks in a row, at byte 5"},
+		{identifier.LimitError{Limit: identifier.LimitMarksInARow, Bound: -1, Index: 5}, "identifier: the text has more marks in a row than the limit, at byte 5"},
+		{identifier.LimitError{Limit: identifier.LimitMarksInARow, Bound: -1, Index: -1}, "identifier: the text has more marks in a row than the limit"},
+	} {
+		if got := tc.err.Error(); got != tc.want {
+			t.Errorf("the message is %q, want %q", got, tc.want)
+		}
+	}
+	// Valid asks for no index and allocates nothing for the run.
+	text := "q" + strings.Repeat("\u0301", 31)
+	if n := testing.AllocsPerRun(20, func() { _ = p.Valid(text) }); n != 0 {
+		t.Errorf("Valid of a run allocates %v", n)
 	}
 }

@@ -31,19 +31,21 @@ between them, each made of a base (`XID`, `ID`, `ASCII` or `NoBase`), what the p
 what it excludes, and the form that an identifier is in. The zero `Profile` is the plain one: XID,
 no addition and NFC. `NewProfile` refuses a profile that admits nothing or is ambiguous with a
 `*ProfileError` that lists every fault. A `Parser` holds the value to a length, and a text to an
-input ceiling.
+input ceiling and to a run of marks.
 
 ### What a refusal says
 
 `Parse` refuses with a `*SyntaxError`, which holds a `Rule` and a byte `Index`; a
 `*ConstraintError` for the value's length, which holds the figure it held the value to as `Bound`;
-or a `*LimitError` for a text over the input ceiling, which holds `Limit` (`LimitInputLength`, the
-text `INPUT_LENGTH`), `Bound` (8192) and the byte `Index` of the 8,193rd code point. All three are a
+or a `*LimitError` for a text over a limit, which holds `Limit`, `Bound` and a byte `Index`: for the
+input ceiling, `LimitInputLength` (the text `INPUT_LENGTH`), 8192 and the 8,193rd code point; for a
+run of marks, `LimitMarksInARow` (`MARKS_IN_A_ROW`), 30 and the run's first mark. All three are a
 `ParserError`, an interface that these types alone implement: `errors.As` finds any by it, and a
 type switch over one has a `default`, since a later version may add a kind. A limit is no
 constraint: a caller moves a constraint by an option, and no option moves a limit, so that the
 caller stores the text another way or reads it with another reader. The order in which a text is
-judged is the ceiling, then a byte that is no UTF-8, then the form, then the value's length, then
+judged is the ceiling, then a byte that is no UTF-8, then the run of marks, then the form, then the
+value's length, then
 the rules, which are, in the order they are judged:
 
 | Rule | A character that |
@@ -144,16 +146,25 @@ its form, and not the text: `e` and U+0301 are two code points, which NFC makes 
 value under `NFKC_CASEFOLD`, and a `MinLength` of 1 refuses it. A refusal for a length is a
 `*ConstraintError`, which holds the option and its figure, and says `code points`.
 
-A text has one more limit, which no option sets or moves: 8,192 code points, counted as the text is
-given and before its form is applied. A text over it is a `*LimitError` and is refused before
-anything else is asked of it: 8,191 soft hyphens and a letter are read under `NFKC_CASEFOLD`, and
-8,192 and a letter are not. It is no multiple of `MaxLength`, so every parser refuses the same text.
-The ceiling guards the cost of the form, which grows with the text. A byte that is part of no UTF-8
-character counts one code point, as each maximal subpart does (`E2 82`, `F0 9F 98`; section 3.9 of
-the Unicode Standard), and the `Index` is in bytes. A text of no more bytes than the ceiling is not
-counted, one of more than four times it is refused unread, and one between is counted no further
-than the ceiling needs. Bytes that are no UTF-8 have no value, so they are refused for their place
-before the form, whatever the lengths are.
+A text has two limits, which no option sets or moves. The first is 8,192 code points, counted as the
+text is given and before its form is applied. A text over it is a `*LimitError` and is refused
+before anything else is asked of it: 8,191 soft hyphens and a letter are read under `NFKC_CASEFOLD`,
+and 8,192 and a letter are not. It is no multiple of `MaxLength`, so every parser refuses the same
+text. The ceiling guards the cost of the form, which grows with the text. Each maximal subpart of
+bytes that are no UTF-8 counts one code point (`E2 82`, `F0 9F 98`; section 3.9 of the Unicode
+Standard), and the `Index` is in bytes. A text of no more bytes than the ceiling is not counted, one
+of more than four times it is refused unread, and one between is counted no further than the ceiling
+needs. Bytes that are no UTF-8 have no value, so they are refused for their place before the form,
+whatever the lengths are.
+
+The second is 30 marks in a row, counted in the text as it is given, and so under every form, `NONE`
+and `ASCII_CASEFOLD` among them. A text with a 31st is refused at its first mark, after the ceiling
+and a byte that is no UTF-8, and before the form. A mark is a code point whose `General_Category` is
+`Mn`, `Mc` or `Me` in the Unicode of the Go that runs, and U+FF9E and U+FF9F, which NFKC makes
+marks. A default ignorable that is no mark, such as U+00AD or U+200D, neither counts nor ends a run,
+as NFKC_CASEFOLD takes it out; anything else ends one. The limit bounds what the form's reordering
+costs: no run is put in order that is over 63 non-starters, so U+1F82 and 30 of U+0344 are read, and
+16 of U+0344 alone, whose NFD holds 32 marks in a row.
 
 ## Cost
 
@@ -162,14 +173,14 @@ answer of what it times before the clock.
 
 | Call | Text | Time | Allocated |
 |---|---|---:|---|
-| `Parse` | 16 code points of ASCII | 147 ns | none |
-| `Parse` | 256 code points of ASCII, the default limit | 1.9 us | none |
-| `Parse` | 2,048 accented letters (4,096 bytes), the upper bound | 75 us | none |
-| `Parse` | 2,048 code points (3,072 bytes) to be composed | 109 us | 5.7 KB, 3 times |
-| `Parse`, NFKC | 256 times U+FDFA (768 bytes), whose value is too long | 88 us | 42 KB, 11 times |
-| `Parse`, NFKC | 2,048 times U+FDFA (6,144 bytes), whose value is too long | 702 us | 394 KB, 13 times |
-| `Parse`, NFKC_CASEFOLD | "a" and 2,047 times U+16127 (8,189 bytes), read | 1.1 ms | 625 KB, 23 times |
-| `Parse`, NFKC_CASEFOLD | "a" and 8,191 times U+16127 (32,765 bytes), at the ceiling, whose value is too long | 4.1 ms | 2.45 MB, 23 times |
+| `Parse` | 16 code points of ASCII | 175 ns | none |
+| `Parse` | 256 code points of ASCII, the default limit | 2.0 us | none |
+| `Parse` | 2,048 accented letters (4,096 bytes), the upper bound | 84 us | none |
+| `Parse` | 2,048 code points (3,072 bytes) to be composed | 127 us | 5.7 KB, 3 times |
+| `Parse`, NFKC | 256 times U+FDFA (768 bytes), whose value is too long | 91 us | 42 KB, 11 times |
+| `Parse`, NFKC | 2,048 times U+FDFA (6,144 bytes), whose value is too long | 735 us | 394 KB, 13 times |
+| `Parse`, NFKC_CASEFOLD | "a" and 1,023 times U+1FAF (3,070 bytes), read | 0.50 ms | 70 KB, 12 times |
+| `Parse`, NFKC_CASEFOLD | "a" and 8,191 times U+1FAF (24,574 bytes), at the ceiling, whose value is too long | 3.2 ms | 493 KB, 12 times |
 | `IsXIDContinue` | one code point | 25 ns | none |
 | `ScriptExtensions` | one code point | 47 ns | none |
 
@@ -200,29 +211,46 @@ multiple of the text's bytes, which is the same on every run
 | `FirstCollision` | names of 3 bytes, 4.2 million allocations for 1 MB | 117 | not measured | the same | 69 | not measured |
 
 The most that any of them allocates is 83.5 times the bytes of its text, by `Skeleton` of a run
-of U+16127. `Parse` is bounded by its input ceiling, 8,192 code points, which are up to 32,768
-bytes: the form is put on the whole of a text that passes it, whatever the greatest length is, and
-the value's length is judged after. The dearest text for it in time is "a" and 8,191 of U+16127
-under NFKC_CASEFOLD, which takes about 4.1 ms on Go 1.27 and allocates about 2.45 MB, 74.8 times its
-bytes and the most that `Parse` allocates. On 1.26 the same text takes about 0.4 ms and allocates
-74 KB.
+of U+16127. Those questions have no limit on a run of marks. `Parse` has two, and is bounded by
+them: its input ceiling of 8,192 code points, which are up to 32,768 bytes, and 30 marks in a row.
+The form is put on the whole of a text that passes both, whatever the greatest length is, and the
+value's length is judged after.
 
-The ceiling guards the cost of the form, which the marks raise most. Each of these is a letter and
-8,191 combining marks, 8,192 code points, read by a parser of the greatest length 2,048, so that the
-value is refused for its length after the form has been put on all of it. The marks are in
-descending runs of 24 classes (U+0315 of class 232, U+0301 of 230, U+0316 of 220 and so on down),
-in descending runs of two, or alternate between two. The best of 30 runs of
-`BenchmarkParseAtTheCeiling`, on the same machine; 8,192 letters of ASCII take 3 to 9 us under every
-form:
+The ceiling guards the cost of the form, and the run of marks guards what the form costs most, the
+reordering of marks. A text of marks in runs of more than 30 was the dearest of the ceiling, and is
+refused now at its first mark. These are the dearest that a parser reads, each of 8,192 code points,
+read by a parser of the greatest length 2,048, so that the value is refused for its length after the
+form has been put on all of it. The first is U+1F82 and 30 of U+0344, and again and again, to 8,192
+code points: each group is a starter and 30 marks, and makes 63 non-starters in a row to put in
+order, the longest a parser sorts. The others are U+FDFA, 18 characters out of each under NFKC, and
+"a" and 8,191 of U+1FAF, which NFKC_CASEFOLD makes two code points of each and composes. The best of
+8 runs of `BenchmarkParseAtTheCeiling`, on the same machine, and the first text again on Go 1.26:
 
-| Form | 24 classes | 2 classes | 2 alternating | Go 1.26, 24 classes |
-|---|---:|---:|---:|---:|
-| `NFC`, `NFKC` | 0.61 ms | 0.49 ms | 0.47 ms | 0.72 ms |
-| `NFD`, `NFKD` | 0.60 ms | 0.50 ms | 0.44 ms | 0.70 ms |
-| `NFKC_CASEFOLD` | 1.30 ms | 1.07 ms | 1.05 ms | 1.49 ms |
-| `ASCII_CASEFOLD`, `NONE` | 0.05 ms | 0.04 ms | 0.04 ms | 0.06 ms |
+| Form | U+1F82 and 30 of U+0344 | U+FDFA | "a" and U+1FAF | 8,192 letters of ASCII | Go 1.26, U+1F82 and U+0344 |
+|---|---:|---:|---:|---:|---:|
+| `NFC` | 1.4 ms | 0.24 ms | 0.25 ms | 6.5 us | 1.6 ms |
+| `NFD` | 1.1 ms | 0.23 ms | 1.1 ms | 6.9 us | 1.5 ms |
+| `NFKC` | 1.2 ms | 3.0 ms | 0.25 ms | 6.5 us | 1.6 ms |
+| `NFKD` | 1.2 ms | 2.9 ms | 1.1 ms | 6.5 us | 1.5 ms |
+| `NFKC_CASEFOLD` | 2.4 ms | 1.9 ms | 3.1 ms | 6.3 us | 2.9 ms |
+| `ASCII_CASEFOLD` | 0.15 ms | 0.17 ms | 0.17 ms | 9.8 us | 0.15 ms |
+| `NONE` | 0.14 ms | 0.15 ms | 0.16 ms | 2.9 us | 0.14 ms |
 
-The cost grows with the text and no worse, and none of these takes more than the 4.1 ms above.
+The dearest text of `Parse` in time on Go 1.27 is "a" and 8,191 of U+1FAF under NFKC_CASEFOLD, about
+3.1 ms, and U+FDFA 8,192 times under NFKC, about 3.0 ms. On Go 1.26 they take about 3.7 ms and 3.3
+ms. The most that `Parse` allocates is 1.52 MB, by U+FDFA under NFKC, 62 times its bytes in 13
+allocations, and the most for its bytes is U+1F82 and 30 of U+0344 under NFKC_CASEFOLD, 1.33 MB for
+16,649 bytes, 80 times, in 288 allocations. `TestNoQuestionCostsMoreThanItsText` holds both to 100
+times. The scan that finds a run costs about 1.5 us over 8,192 letters of ASCII, which the table's
+fourth column holds, and up to a fifth more over 2,048 characters of Han.
+
+A text of 8,192 code points whose marks run past 30 is refused at the run, whatever the form. A
+letter and 8,191 marks in descending runs of 24 classes (U+0315 of class 232, U+0301 of 230, U+0316
+of 220 and so on down) is refused in 37 us, one in descending runs of two in 28 us, and one that
+alternates two in 28 us, under every form, by `BenchmarkParseOfARunOfMarksRefused`. Most of that is
+counting the 8,192 code points for the ceiling. A letter and 8,191 of U+0F81, or on Go 1.27 of
+U+16127, is of that kind, and is refused in 44 and 67 us: each is a mark, and each was the dearest
+text before.
 
 The dearest run in memory is one that `norm` cuts. Those are the characters of class 0 that compose
 backward, 101 on 17.0 and 80 on 15.0, and U+0F81. `TestNoRunThatNormCutsCostsMoreThanItsText` tries

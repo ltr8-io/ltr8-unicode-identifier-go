@@ -5,6 +5,15 @@ same in every port; its patch is this port's own.
 
 ## Unreleased
 
+- Added: a text with more than 30 marks in a row is refused as a second limit, a `*LimitError`
+  whose `Limit` is `LimitMarksInARow` (`MARKS_IN_A_ROW`), whose `Bound` is 30 and whose `Index` is
+  the byte where the run's first mark starts. A mark is a code point of `General_Category` `Mn`,
+  `Mc` or `Me`, and U+FF9E and U+FF9F; a default ignorable that is no mark neither counts nor ends
+  a run. The run is counted in the text as it is given, before the form, so it holds under every
+  form, `NONE` and `ASCII_CASEFOLD` among them, and no option moves it. It bounds what the form's
+  reordering costs. It is judged after the input ceiling and a byte that is no UTF-8, and before
+  the form, the value's length and the profile. The conformance suite is pinned to the hub's
+  `main` at its `choice-marks-in-a-row` family. (`Refs ltr8-io/ltr8-unicode-identifier#34`)
 - Changed: a parser's `MinLength` and `MaxLength` count the value, which is the text in the
   profile's form, and no longer the text as it is given: `e` and U+0301 are one code point under
   NFC. A text over 8,192 code points, counted as given and before the form, is refused first, as a

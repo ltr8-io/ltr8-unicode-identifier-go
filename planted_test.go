@@ -106,6 +106,8 @@ func TestAPlantedWrongAnswerFailsTheReader(t *testing.T) {
 		{"an option that is no base", "profiles.ascii.1", `"start_base": "ASCII"`, `"start_base": "Ascii"`},
 		{"a length option", "options.lengths.2", `"max_length": -1`, `"max_length": 1`},
 		{"a least length", "sampled.text.2", `"min_length": 2`, `"min_length": 1`},
+		{"an index of a run of marks", "choice-marks-in-a-row.boundary.3", `"index": 1`, `"index": 2`},
+		{"a limit of another reason", "choice-marks-in-a-row.boundary.3", `"reason": "MARKS_IN_A_ROW"`, `"reason": "INPUT_LENGTH"`},
 		{"a joiner accepted", "joiners.a1-types.1", `"input": "\u0628\u200c\u0628"`, `"input": "\u0628\u200c\u0020"`},
 	} {
 		if p.id == "joiners.a1-types.1" && identifier.HostVersion() < identifier.V15_1 {

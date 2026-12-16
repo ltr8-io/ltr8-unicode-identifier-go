@@ -31,7 +31,7 @@ var wantSurface = []string{
 	"JoinerPermitted", "JoiningType", "JoiningType.MarshalText", "JoiningType.String",
 	"JoiningType.UnmarshalText", "JoiningTypeOf", "Latest", "LeftJoining", "LeftToRight",
 	"LeftToRightEmbedding", "LeftToRightIsolate", "LeftToRightOverride", "Limit", "LimitError", "LimitError.Bound", "LimitError.Error",
-	"LimitError.Format", "LimitError.Index", "LimitError.Limit", "LimitInputLength", "MaxLength", "MinLength",
+	"LimitError.Format", "LimitError.Index", "LimitError.Limit", "LimitInputLength", "LimitMarksInARow", "MaxLength", "MinLength",
 	"MinimallyRestrictive", "ModeratelyRestrictive", "NFC", "NFD", "NFKC", "NFKCCasefold", "NFKD",
 	"NewParser", "NewProfile", "NoBase", "NoNormalization", "NonJoining", "NonspacingMark",
 	"Normalization", "Normalization.Apply", "Normalization.IsNormalized",

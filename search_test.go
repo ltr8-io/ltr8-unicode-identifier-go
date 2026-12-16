@@ -174,7 +174,7 @@ func TestSearchTheDearestText(t *testing.T) {
 // bytes on every run. The search fails where it finds one dearer by a twentieth.
 var statedMemory = map[string]float64{
 	"Skeleton": 83.5, "Profile.Violation": 34.1, "NFC.Apply": 34.1, "NFD.Apply": 36.9,
-	"NFKC.Apply": 66.5, "NFKD.Apply": 66.5, "NFKC_CASEFOLD.Apply": 75.7, "Parse, NFKC_CASEFOLD": 76.3,
+	"NFKC.Apply": 66.5, "NFKD.Apply": 66.5, "NFKC_CASEFOLD.Apply": 75.7, "Parse, NFKC_CASEFOLD": 62.9,
 }
 
 // searchMemory asks every character at 512 characters, once, for the bytes the call allocates,

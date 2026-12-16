@@ -184,11 +184,19 @@ const (
 	// LimitInputLength: a text of more than 8,192 code points, counted as it is given and before
 	// it is put in the profile's form, which no option moves. The index is the 8,193rd code point.
 	LimitInputLength Limit = "INPUT_LENGTH"
+	// LimitMarksInARow: a text with more than 30 marks in a row, counted as it is given and before
+	// it is put in the profile's form, which no option moves, and which holds under every form.
+	// The index is the run's first mark.
+	LimitMarksInARow Limit = "MARKS_IN_A_ROW"
 )
 
 // inputCeiling is the most code points of a text that a parser reads, counted before the text is
 // put in the profile's form. No option sets or moves it.
 const inputCeiling = 8192
+
+// maxMarksInARow is the most marks in a row that a parser reads, counted in the text as it is given
+// and before it is put in the profile's form. No option sets or moves it.
+const maxMarksInARow = 30
 
 // A LimitError is the refusal of a text that is past a [Limit]. It holds nothing of the text, and
 // its message quotes none of it, so it is safe to log: the limit, its figure and an index. It is
@@ -196,13 +204,15 @@ const inputCeiling = 8192
 type LimitError struct {
 	// Limit is the limit that the text is past.
 	Limit Limit
-	// Bound is the limit's figure: 8,192 code points for [LimitInputLength]. A caller that builds
-	// the error sets it, since Go's zero value is 0, and -1 means none.
+	// Bound is the limit's figure: 8,192 code points for [LimitInputLength], and 30 marks for
+	// [LimitMarksInARow]. A caller that builds the error sets it, since Go's zero value is 0, and
+	// -1 means none.
 	Bound int64
 	// Index is where the text passes the limit, counted in bytes from the start of the text, as
-	// [SyntaxError]'s is: the byte where the 8,193rd code point starts, for [LimitInputLength]. A
-	// byte that is part of no UTF-8 character counts as one code point, as each maximal subpart
-	// does. It is -1 where there is none.
+	// [SyntaxError]'s is: the byte where the 8,193rd code point starts, for [LimitInputLength], and
+	// the byte where the run's first mark starts, for [LimitMarksInARow]. For the input ceiling,
+	// each maximal subpart of bytes that are no UTF-8 counts one code point. It is -1 where there
+	// is none.
 	Index int
 }
 
@@ -215,6 +225,10 @@ func (e *LimitError) Error() string {
 		b.WriteString("the text is longer than the input ceiling")
 	case e.Limit == LimitInputLength:
 		b.WriteString("the text is longer than " + strconv.FormatInt(e.Bound, 10) + " code points")
+	case e.Limit == LimitMarksInARow && e.Bound < 0:
+		b.WriteString("the text has more marks in a row than the limit")
+	case e.Limit == LimitMarksInARow:
+		b.WriteString("the text has more than " + strconv.FormatInt(e.Bound, 10) + " marks in a row")
 	default:
 		b.WriteString("past the limit " + string(e.Limit))
 	}

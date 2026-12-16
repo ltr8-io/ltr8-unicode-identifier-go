@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"unicode"
 	"unicode/utf8"
 
 	identifier "ltr8.io/unicode-identifier"
@@ -18,7 +19,8 @@ func FuzzRead(f *testing.F) {
 	for _, text := range []string{
 		"", "a", "_a", "a_", "caf\u00e9", "cafe\u0301", "e\u0301\u0301\u0316", "\ufdfa", "\u0628\u200c\u0628", "\u0915\u094d\u200d\u0937",
 		"paypal", "p\u0430ypal", "a-b", "a--b", "a-", "\xff", "a\xc3", "a\xed\xa0\x80", "\u212b", "\ufb01", "\u1d15e", "a\u0301\u0316\u0301",
-		"q" + strings.Repeat("\u0316", 31), "\U0001d15e\u200c", strings.Repeat("a", 257), strings.Repeat("a", 8193), strings.Repeat("\u00ad", 8193), "\u3164", "a b", "\u00b7",
+		"q" + strings.Repeat("\u0316", 31), "q" + strings.Repeat("\u0316", 15) + "\u00ad\u200c" + strings.Repeat("\u0316", 16),
+		"q" + strings.Repeat("\u0316\u034f", 16), "\uff9e\uff9f" + strings.Repeat("\u0344", 29) + "\xff" + strings.Repeat("\u0344", 40), "\U0001d15e\u200c", strings.Repeat("a", 257), strings.Repeat("a", 8193), strings.Repeat("\u00ad", 8193), "\u3164", "a b", "\u00b7",
 	} {
 		for _, o := range []byte{0, 1, 2, 3, 4, 5, 6} {
 			f.Add(text, o, uint16(0), uint16(0), "-.", "", "")
@@ -51,6 +53,14 @@ func FuzzRead(f *testing.F) {
 			parser, _ = identifier.NewParser(profile, identifier.ParserOptions{})
 		}
 		value, err := parser.Parse(text)
+		// A text that is UTF-8 and within the ceiling is refused for a run of marks where the
+		// oracle finds one, whatever its form and profile.
+		if at, found := runOfMarksOracle(text); found && utf8.ValidString(text) && codePoints(text) <= inputCeilingOfTheHub {
+			var le *identifier.LimitError
+			if !errors.As(err, &le) || le.Limit != identifier.LimitMarksInARow || le.Index != at {
+				t.Fatalf("%q: a run of marks at %d, and Parse says %v", text, at, err)
+			}
+		}
 		if parser.Valid(text) != (err == nil) {
 			t.Fatalf("%q: Valid and Parse part", text)
 		}
@@ -97,6 +107,16 @@ func FuzzRead(f *testing.F) {
 					t.Fatalf("%q: refused for its length by %v", text, ce)
 				}
 			case errors.As(err, &le):
+				if n := codePoints(text); le.Limit == identifier.LimitMarksInARow {
+					// Within the ceiling and well formed, and the first run of marks is where the
+					// oracle finds it.
+					at, found := runOfMarksOracle(text)
+					if n > inputCeilingOfTheHub || !utf8.ValidString(text) || le.Bound != marksInARowOfTheHub ||
+						!found || at != le.Index {
+						t.Fatalf("%q: refused by %v, of %d code points, and the oracle says %d, %v", text, le, n, at, found)
+					}
+					break
+				}
 				// The text is past the input ceiling, whatever its value is, and the index is
 				// where the first code point past it starts.
 				if n := codePoints(text); n <= inputCeilingOfTheHub || le.Limit != identifier.LimitInputLength ||
@@ -122,8 +142,9 @@ func FuzzRead(f *testing.F) {
 			}
 		}
 		// A violation of a text in its form agrees with the parser where the text is within the
-		// lengths.
-		if codePoints(text) <= identifier.DefaultMaxLength && utf8.ValidString(text) && form.IsNormalized(text) {
+		// lengths, and has no run of marks that the parser refuses and Violation does not.
+		_, longRun := runOfMarksOracle(text)
+		if codePoints(text) <= identifier.DefaultMaxLength && utf8.ValidString(text) && !longRun && form.IsNormalized(text) {
 			_, violated := profile.Violation(text)
 			def, _ := identifier.NewParser(profile, identifier.ParserOptions{})
 			if _, perr := def.Parse(text); violated != (perr != nil) {
@@ -224,6 +245,34 @@ func codePoints(text string) int {
 		}
 	}
 	return n
+}
+
+// runOfMarksOracle finds the first run of more than 30 marks in a text in another way than the
+// library does: it lists the marks and what ends a run, with the default ignorables that are no
+// mark left out, and looks for 31 marks side by side. It answers the byte where the run starts.
+func runOfMarksOracle(text string) (int, bool) {
+	type item struct {
+		at   int
+		mark bool
+	}
+	var items []item
+	for at, r := range text {
+		mark := r == 0xFF9E || r == 0xFF9F || unicode.In(r, unicode.Mn, unicode.Mc, unicode.Me)
+		if !mark && identifier.IsDefaultIgnorable(r) {
+			continue
+		}
+		items = append(items, item{at, mark})
+	}
+	for i := 0; i+31 <= len(items); i++ {
+		all := true
+		for _, it := range items[i : i+31] {
+			all = all && it.mark
+		}
+		if all {
+			return items[i].at, true
+		}
+	}
+	return 0, false
 }
 
 // The count is Table 3-7's: each of these is the number of code points the Standard gives.
