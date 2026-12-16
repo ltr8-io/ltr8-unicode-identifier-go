@@ -280,7 +280,7 @@ func TestARefusalHoldsNoCharacterOfTheText(t *testing.T) {
 		"a--b":                  "identifier: the medial character follows another at byte 2",
 		"a\xff":                 "identifier: the character is no identifier character at byte 1",
 		"\xff":                  "identifier: the character cannot start an identifier at byte 0",
-		strings.Repeat("a", 65): "identifier: the text is longer than 64 code points",
+		strings.Repeat("a", 65): "identifier: the value is longer than 64 code points",
 	}
 	for text, message := range want {
 		_, err := p.Parse(text)
@@ -593,13 +593,14 @@ func TestAConstraintNamesItsLimit(t *testing.T) {
 	}
 }
 
-// A refusal of a read is a ParserError, a *SyntaxError or a *ConstraintError.
+// A refusal of a read is a ParserError, a *SyntaxError, a *ConstraintError or a *LimitError.
 func TestARefusalIsAParserError(t *testing.T) {
 	p, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MaxLength: 5})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for text, want := range map[string]string{"abcdef": "*identifier.ConstraintError", "": "*identifier.SyntaxError"} {
+	for text, want := range map[string]string{"abcdef": "*identifier.ConstraintError", "": "*identifier.SyntaxError",
+		strings.Repeat("a", 8193): "*identifier.LimitError"} {
 		_, err := p.Parse(text)
 		var pe identifier.ParserError
 		if !errors.As(err, &pe) || fmt.Sprintf("%T", pe) != want {
@@ -624,12 +625,10 @@ func TestIdentifierEndStopsBeforeAMedialThatNothingFollows(t *testing.T) {
 }
 
 // A length is in code points: at the limit, one under and one over, a character of one to four
-// bytes counts one, and so does each maximal subpart of bytes that are no UTF-8, whose first byte
-// is refused for its place and never for its length until the limit is past.
+// bytes counts one. Bytes that are no UTF-8 have no value and so no length of one: each is refused
+// for its place, whatever the length options are, and never for a length.
 func TestALengthIsInCodePoints(t *testing.T) {
 	const limit = 16
-	p, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MaxLength: limit})
-	must(t, err)
 	least, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MinLength: limit, MaxLength: limit})
 	must(t, err)
 	const none = identifier.Constraint(255)
@@ -644,40 +643,148 @@ func TestALengthIsInCodePoints(t *testing.T) {
 	}
 	for _, character := range []string{"a", "\u00e9", "\u4e00", "\U00020000"} {
 		for n, want := range map[int]identifier.Constraint{limit - 1: identifier.MinLength, limit: none, limit + 1: identifier.MaxLength} {
-			text := strings.Repeat(character, n)
-			if got := constraintOf(text, p); n == limit+1 != (got == identifier.MaxLength) {
-				t.Errorf("%U x %d: max, got %v", []rune(character)[0], n, got)
-			}
-			if got := constraintOf(text, least); got != want {
-				t.Errorf("%U x %d: min and max, got %v, want %v", []rune(character)[0], n, got, want)
+			if got := constraintOf(strings.Repeat(character, n), least); got != want {
+				t.Errorf("%U x %d: got %v, want %v", []rune(character)[0], n, got, want)
 			}
 		}
 	}
 	for _, subpart := range []string{"\xe2\x82", "\xf0\x9f\x98", "\xf0\x9f", "\x80", "\xff"} {
-		for n, want := range map[int]identifier.Constraint{limit - 1: identifier.MinLength, limit: none, limit + 1: identifier.MaxLength} {
-			// Each subpart is one, and the one before `a` makes the fault at byte 1.
+		for _, n := range []int{limit - 1, limit, limit + 1} {
+			// Each subpart is one code point, and the one after `a` makes the fault at byte 1.
 			text := "a" + strings.Repeat(subpart, n-1)
-			got := constraintOf(text, least)
-			if got != want {
-				t.Errorf("%q x %d: got %v, want %v", subpart, n, got, want)
-			}
-			if got == none {
-				var pe *identifier.SyntaxError
-				if _, err := least.Parse(text); !errors.As(err, &pe) || pe.Rule != identifier.RuleNotIdentifierCharacter || pe.Index != 1 {
-					t.Errorf("%q x %d: %v", subpart, n, err)
-				}
+			var pe *identifier.SyntaxError
+			if _, err := least.Parse(text); !errors.As(err, &pe) || pe.Rule != identifier.RuleNotIdentifierCharacter || pe.Index != 1 {
+				t.Errorf("%q x %d: %v", subpart, n, err)
 			}
 		}
 	}
-	// The length is of the text as given, before the form: `e` and U+0301 are two, and the one
-	// that NFC makes of them is one.
-	one, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MaxLength: 1})
+}
+
+// The length is of the value, after the form: `e` and U+0301 are two code points and the one that
+// NFC makes of them is one, so a greatest length of 1 admits them and a least of 2 does not. A text
+// of soft hyphens has no value under NFKC_Casefold, and a least of 1 refuses it.
+func TestALengthIsOfTheValue(t *testing.T) {
+	nfc := profileOf(t, identifier.ProfileOptions{Normalization: identifier.NFC})
+	one, err := identifier.NewParser(nfc, identifier.ParserOptions{MaxLength: 1})
 	must(t, err)
-	if got := constraintOf("e\u0301", one); got != identifier.MaxLength {
-		t.Errorf("e and U+0301 under 1: %v", got)
+	if got, err := one.Parse("e\u0301"); err != nil || got != "\u00e9" {
+		t.Errorf("e and U+0301 under a greatest of 1: %q, %v", got, err)
 	}
-	if _, err := one.Parse("\u00e9"); err != nil {
-		t.Error(err)
+	two, err := identifier.NewParser(nfc, identifier.ParserOptions{MinLength: 2})
+	must(t, err)
+	var ce *identifier.ConstraintError
+	if _, err := two.Parse("e\u0301"); !errors.As(err, &ce) || *ce != (identifier.ConstraintError{Constraint: identifier.MinLength, Bound: 2}) {
+		t.Errorf("e and U+0301 under a least of 2: %v", err)
+	}
+	fold := profileOf(t, identifier.ProfileOptions{Normalization: identifier.NFKCCasefold})
+	soft := strings.Repeat("\u00ad", 128)
+	atLeastOne, err := identifier.NewParser(fold, identifier.ParserOptions{MinLength: 1})
+	must(t, err)
+	if _, err := atLeastOne.Parse(soft); !errors.As(err, &ce) || ce.Constraint != identifier.MinLength {
+		t.Errorf("128 soft hyphens under a least of 1: %v", err)
+	}
+	anyLength, err := identifier.NewParser(fold, identifier.ParserOptions{})
+	must(t, err)
+	var pe *identifier.SyntaxError
+	if _, err := anyLength.Parse(soft); !errors.As(err, &pe) || pe.Rule != identifier.RuleEmpty {
+		t.Errorf("128 soft hyphens under no least: %v", err)
+	}
+	// A text of many code points whose value is within the greatest is read.
+	const text = 1000
+	wide, err := identifier.NewParser(fold, identifier.ParserOptions{MaxLength: 2})
+	must(t, err)
+	if got, err := wide.Parse("a" + strings.Repeat("\u00ad", text) + "b"); err != nil || got != "ab" {
+		t.Errorf("a, %d soft hyphens and b: %q, %v", text, got, err)
+	}
+}
+
+// The text is judged for the input ceiling first, 8,192 code points as it is given, whatever its
+// value would be, and a refusal holds the figure and the index, and nothing of the text. The index
+// counts bytes, and each maximal subpart of bytes that are no UTF-8 counts one code point.
+func TestTheInputCeilingIsOfTheTextAsItIsGiven(t *testing.T) {
+	const ceiling = 8192
+	fold := profileOf(t, identifier.ProfileOptions{Normalization: identifier.NFKCCasefold})
+	p, err := identifier.NewParser(fold, identifier.ParserOptions{})
+	must(t, err)
+	// 8,191 soft hyphens and a letter have a value of one, and 8,192 and a letter are over.
+	if got, err := p.Parse(strings.Repeat("\u00ad", ceiling-1) + "A"); err != nil || got != "a" {
+		t.Errorf("8,191 soft hyphens and a letter: %q, %v", got, err)
+	}
+	var le *identifier.LimitError
+	text := strings.Repeat("\u00ad", ceiling) + "A"
+	_, err = p.Parse(text)
+	if !errors.As(err, &le) || *le != (identifier.LimitError{Limit: identifier.LimitInputLength, Bound: ceiling, Index: 2 * ceiling}) {
+		t.Errorf("8,192 soft hyphens and a letter: %#v, %v", le, err)
+	}
+	// The ceiling is judged before a byte that is no UTF-8, which is judged before the length.
+	for _, tc := range []struct {
+		text  string
+		index int
+	}{
+		{strings.Repeat("\xff", ceiling+1), ceiling},
+		{strings.Repeat("\xe2\x82", ceiling+1), 2 * ceiling},
+		{strings.Repeat("\xf0\x9f\x98", ceiling) + "\xf0\x9f", 3 * ceiling},
+		{"\xff" + strings.Repeat("\U00020000", ceiling), 1 + 4*(ceiling-1)},
+	} {
+		_, err := p.Parse(tc.text)
+		if !errors.As(err, &le) || le.Index != tc.index || le.Bound != ceiling {
+			t.Errorf("%.8q of %d bytes: %v, want the limit at %d", tc.text, len(tc.text), err, tc.index)
+		}
+		if p.Valid(tc.text) {
+			t.Errorf("%.8q: Valid", tc.text)
+		}
+	}
+	// At the ceiling the byte that is no UTF-8 is refused for its place.
+	var pe *identifier.SyntaxError
+	if _, err := p.Parse(strings.Repeat("\xff", ceiling)); !errors.As(err, &pe) || pe.Rule != identifier.RuleNotStartCharacter || pe.Index != 0 {
+		t.Errorf("8,192 bytes that are no UTF-8: %v", err)
+	}
+	// The ceiling is no multiple of the greatest length: every greatest length refuses the same
+	// texts.
+	for _, max := range []int{1, 256, 2048} {
+		q, err := identifier.NewParser(fold, identifier.ParserOptions{MaxLength: max})
+		must(t, err)
+		if _, err := q.Parse(strings.Repeat("a", ceiling+1)); !errors.As(err, &le) || le.Index != ceiling {
+			t.Errorf("a greatest of %d, 8,193 letters: %v", max, err)
+		}
+		if _, err := q.Parse(strings.Repeat("a", ceiling)); !errors.As(err, new(*identifier.ConstraintError)) {
+			t.Errorf("a greatest of %d, 8,192 letters: %v", max, err)
+		}
+	}
+}
+
+// A limit holds the limit, its figure and the index, and nothing of the text; it is a ParserError
+// and no other kind, and its message says what it counts, with the figure or without it.
+func TestALimitErrorHoldsNothingOfTheText(t *testing.T) {
+	p, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{})
+	must(t, err)
+	secret := "\u00e9\u5bc6\U0001F9E8"
+	_, err = p.Parse(strings.Repeat(secret, 3000))
+	var le *identifier.LimitError
+	var pe identifier.ParserError
+	if !errors.As(err, &le) || !errors.As(err, &pe) || pe != error(le) {
+		t.Fatalf("%v", err)
+	}
+	if err.Error() != "identifier: the text is longer than 8192 code points, at byte "+fmt.Sprint(le.Index) {
+		t.Errorf("the message is %q", err)
+	}
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%d"} {
+		if out := fmt.Sprintf(verb, le); strings.ContainsAny(out, "\u00e9\u5bc6") || strings.Contains(out, "\U0001F9E8") {
+			t.Errorf("%s writes %q", verb, out)
+		}
+	}
+	for _, tc := range []struct {
+		err  identifier.LimitError
+		want string
+	}{
+		{identifier.LimitError{Limit: identifier.LimitInputLength, Bound: 8192, Index: 5}, "identifier: the text is longer than 8192 code points, at byte 5"},
+		{identifier.LimitError{Limit: identifier.LimitInputLength, Bound: -1, Index: 5}, "identifier: the text is longer than the input ceiling, at byte 5"},
+		{identifier.LimitError{Limit: identifier.LimitInputLength, Bound: -1, Index: -1}, "identifier: the text is longer than the input ceiling"},
+		{identifier.LimitError{Limit: "FUTURE", Bound: 1, Index: -1}, "identifier: past the limit FUTURE"},
+	} {
+		if got := tc.err.Error(); got != tc.want {
+			t.Errorf("the message is %q, want %q", got, tc.want)
+		}
 	}
 }
 

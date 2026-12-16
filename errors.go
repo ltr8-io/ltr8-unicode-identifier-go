@@ -2,6 +2,7 @@ package identifier
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -92,9 +93,9 @@ type Constraint uint8
 
 // The constraints.
 const (
-	// MinLength is a text shorter than the least length.
+	// MinLength is a value shorter than the least length.
 	MinLength Constraint = iota
-	// MaxLength is a text longer than the greatest.
+	// MaxLength is a value longer than the greatest.
 	MaxLength
 )
 
@@ -160,9 +161,10 @@ func (e *SyntaxError) Error() string {
 // Format writes Error for every verb, so that no %+v or %#v prints more than the message.
 func (e *SyntaxError) Format(f fmt.State, verb rune) { formatText(f, verb, e.Error()) }
 
-// A ConstraintError is the refusal of a text for its length, which the parser declines whatever the
-// text holds: `1` under a MinLength of 2 is refused for its length. It is what Parse answers, the
-// *ConstraintError itself and never wrapped. The length is in code points.
+// A ConstraintError is the refusal of a value for its length, which the parser declines whatever
+// the value holds: `1` under a MinLength of 2 is refused for its length. It is what Parse answers,
+// the *ConstraintError itself and never wrapped. The length is in code points of the value, which
+// is what the profile's form makes of the text.
 type ConstraintError struct {
 	// Constraint is the option that was broken.
 	Constraint Constraint
@@ -172,9 +174,63 @@ type ConstraintError struct {
 	Bound int
 }
 
-// A ParserError is a refusal of a read: a [*SyntaxError] or a [*ConstraintError], and no other type
-// implements it. A caller finds either with errors.As and a pointer to a ParserError. A later
-// version may add a kind of refusal, so a type switch over a ParserError has a default.
+// A Limit is a bound that no option moves, which a text is past: a caller must store the value
+// another way, or read it with another reader. Its text is the suite's. A later version may add
+// one, so a switch over a Limit has a default.
+type Limit string
+
+// The limits.
+const (
+	// LimitInputLength: a text of more than 8,192 code points, counted as it is given and before
+	// it is put in the profile's form, which no option moves. The index is the 8,193rd code point.
+	LimitInputLength Limit = "INPUT_LENGTH"
+)
+
+// inputCeiling is the most code points of a text that a parser reads, counted before the text is
+// put in the profile's form. No option sets or moves it.
+const inputCeiling = 8192
+
+// A LimitError is the refusal of a text that is past a [Limit]. It holds nothing of the text, and
+// its message quotes none of it, so it is safe to log: the limit, its figure and an index. It is
+// what Parse answers, the *LimitError itself and never wrapped.
+type LimitError struct {
+	// Limit is the limit that the text is past.
+	Limit Limit
+	// Bound is the limit's figure: 8,192 code points for [LimitInputLength]. A caller that builds
+	// the error sets it, since Go's zero value is 0, and -1 means none.
+	Bound int64
+	// Index is where the text passes the limit, counted in bytes from the start of the text, as
+	// [SyntaxError]'s is: the byte where the 8,193rd code point starts, for [LimitInputLength]. A
+	// byte that is part of no UTF-8 character counts as one code point, as each maximal subpart
+	// does. It is -1 where there is none.
+	Index int
+}
+
+// Error says which limit the text is past, its figure and where, and quotes none of the text.
+func (e *LimitError) Error() string {
+	var b strings.Builder
+	b.WriteString("identifier: ")
+	switch {
+	case e.Limit == LimitInputLength && e.Bound < 0:
+		b.WriteString("the text is longer than the input ceiling")
+	case e.Limit == LimitInputLength:
+		b.WriteString("the text is longer than " + strconv.FormatInt(e.Bound, 10) + " code points")
+	default:
+		b.WriteString("past the limit " + string(e.Limit))
+	}
+	if e.Index >= 0 {
+		b.WriteString(", at byte " + itoa(e.Index))
+	}
+	return b.String()
+}
+
+// Format writes Error for every verb.
+func (e *LimitError) Format(f fmt.State, verb rune) { formatText(f, verb, e.Error()) }
+
+// A ParserError is a refusal of a read: a [*SyntaxError], a [*ConstraintError] or a [*LimitError],
+// and no other type implements it. A caller finds any with errors.As and a pointer to a
+// ParserError. A later version may add a kind of refusal, so a type switch over a ParserError has
+// a default.
 type ParserError interface {
 	error
 	parserError()
@@ -182,16 +238,17 @@ type ParserError interface {
 
 func (*SyntaxError) parserError()     {}
 func (*ConstraintError) parserError() {}
+func (*LimitError) parserError()      {}
 
-// Error says which length refused the text, the limit, and that it is in code points.
+// Error says which length refused the value, the figure, and that it is in code points.
 func (e *ConstraintError) Error() string {
 	if e.Bound < 0 {
-		return "identifier: the text's length is refused by " + e.Constraint.String()
+		return "identifier: the value's length is refused by " + e.Constraint.String()
 	}
 	if e.Constraint == MinLength {
-		return "identifier: the text is shorter than " + itoa(e.Bound) + " code points"
+		return "identifier: the value is shorter than " + itoa(e.Bound) + " code points"
 	}
-	return "identifier: the text is longer than " + itoa(e.Bound) + " code points"
+	return "identifier: the value is longer than " + itoa(e.Bound) + " code points"
 }
 
 // Format writes Error for every verb.

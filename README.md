@@ -30,15 +30,21 @@ A `Profile` says what an identifier is: a Start set, a Continue set and medial c
 between them, each made of a base (`XID`, `ID`, `ASCII` or `NoBase`), what the profile adds and
 what it excludes, and the form that an identifier is in. The zero `Profile` is the plain one: XID,
 no addition and NFC. `NewProfile` refuses a profile that admits nothing or is ambiguous with a
-`*ProfileError` that lists every fault. A `Parser` holds a profile to a length.
+`*ProfileError` that lists every fault. A `Parser` holds the value to a length, and a text to an
+input ceiling.
 
 ### What a refusal says
 
-`Parse` refuses with a `*SyntaxError`, which holds a `Rule` and a byte `Index`, or a
-`*ConstraintError` for the length, which holds the figure it held the text to as `Bound`. Both are a
-`ParserError`, an interface that these two types alone implement: `errors.As` finds either by it,
-and a type switch over one has a `default`, since a later version may add a kind. The rules, in the
-order they are judged:
+`Parse` refuses with a `*SyntaxError`, which holds a `Rule` and a byte `Index`; a
+`*ConstraintError` for the value's length, which holds the figure it held the value to as `Bound`;
+or a `*LimitError` for a text over the input ceiling, which holds `Limit` (`LimitInputLength`, the
+text `INPUT_LENGTH`), `Bound` (8192) and the byte `Index` of the 8,193rd code point. All three are a
+`ParserError`, an interface that these types alone implement: `errors.As` finds any by it, and a
+type switch over one has a `default`, since a later version may add a kind. A limit is no
+constraint: a caller moves a constraint by an option, and no option moves a limit, so that the
+caller stores the text another way or reads it with another reader. The order in which a text is
+judged is the ceiling, then a byte that is no UTF-8, then the form, then the value's length, then
+the rules, which are, in the order they are judged:
 
 | Rule | A character that |
 |---|---|
@@ -122,22 +128,32 @@ and run on 1.27.
 
 ## Lengths
 
-A parser holds a text to a length in code points, judged before the text is parsed. A caller can
-raise it:
+A parser holds the value to a length in code points. The value is what the profile's form makes of
+the text, and a caller can raise the greatest length:
 
-| Limit | Default | Upper bound |
+| Option | Default | Upper bound |
 |---|---:|---:|
 | `ParserOptions.MaxLength` (0 is the default) | 256 | 2,048 |
 | `ParserOptions.MinLength` | 0 | `MaxLength` |
 
 A length outside the bounds is an `*OptionError`. The other questions take a text of any size.
 
-A character counts one however many bytes it has, and each maximal subpart of bytes that is no UTF-8
-(`E2 82`, `F0 9F 98`) counts one (section 3.9 of the Unicode Standard). The length is of the text as
-it is given, before the form is applied: `e` and U+0301 are two. A text of no more bytes than the
-limit is not counted, one of more than four times it is refused unread, and one between is counted
-no further than the limit needs. A refusal for a length is a `*ConstraintError`, which holds the
-option and its limit, and says `code points`. The upper bound in bytes is up to 8,192.
+A character counts one however many bytes it has. `MinLength` and `MaxLength` count the value after
+its form, and not the text: `e` and U+0301 are two code points, which NFC makes one, so a
+`MaxLength` of 1 admits them and a `MinLength` of 2 does not. A text of 128 soft hyphens has no
+value under `NFKC_CASEFOLD`, and a `MinLength` of 1 refuses it. A refusal for a length is a
+`*ConstraintError`, which holds the option and its figure, and says `code points`.
+
+A text has one more limit, which no option sets or moves: 8,192 code points, counted as the text is
+given and before its form is applied. A text over it is a `*LimitError` and is refused before
+anything else is asked of it: 8,191 soft hyphens and a letter are read under `NFKC_CASEFOLD`, and
+8,192 and a letter are not. It is no multiple of `MaxLength`, so every parser refuses the same text.
+The ceiling guards the cost of the form, which grows with the text. A byte that is part of no UTF-8
+character counts one code point, as each maximal subpart does (`E2 82`, `F0 9F 98`; section 3.9 of
+the Unicode Standard), and the `Index` is in bytes. A text of no more bytes than the ceiling is not
+counted, one of more than four times it is refused unread, and one between is counted no further
+than the ceiling needs. Bytes that are no UTF-8 have no value, so they are refused for their place
+before the form, whatever the lengths are.
 
 ## Cost
 
@@ -150,9 +166,10 @@ answer of what it times before the clock.
 | `Parse` | 256 code points of ASCII, the default limit | 1.9 us | none |
 | `Parse` | 2,048 accented letters (4,096 bytes), the upper bound | 75 us | none |
 | `Parse` | 2,048 code points (3,072 bytes) to be composed | 109 us | 5.7 KB, 3 times |
-| `Parse`, NFKC | 256 times U+FDFA (768 bytes), refused for a character | 88 us | 42 KB, 11 times |
-| `Parse`, NFKC | 2,048 times U+FDFA (6,144 bytes), refused for a character | 702 us | 394 KB, 13 times |
-| `Parse`, NFKC_CASEFOLD | "a" and 2,047 times U+16127 (8,189 bytes), the dearest in time | 1.05 ms | 625 KB, 23 times |
+| `Parse`, NFKC | 256 times U+FDFA (768 bytes), whose value is too long | 88 us | 42 KB, 11 times |
+| `Parse`, NFKC | 2,048 times U+FDFA (6,144 bytes), whose value is too long | 702 us | 394 KB, 13 times |
+| `Parse`, NFKC_CASEFOLD | "a" and 2,047 times U+16127 (8,189 bytes), read | 1.1 ms | 625 KB, 23 times |
+| `Parse`, NFKC_CASEFOLD | "a" and 8,191 times U+16127 (32,765 bytes), at the ceiling, whose value is too long | 4.1 ms | 2.45 MB, 23 times |
 | `IsXIDContinue` | one code point | 25 ns | none |
 | `ScriptExtensions` | one code point | 47 ns | none |
 
@@ -183,11 +200,29 @@ multiple of the text's bytes, which is the same on every run
 | `FirstCollision` | names of 3 bytes, 4.2 million allocations for 1 MB | 117 | not measured | the same | 69 | not measured |
 
 The most that any of them allocates is 83.5 times the bytes of its text, by `Skeleton` of a run
-of U+16127. `Parse` is bounded by its length, 2,048 code points, which are up to 8,192 bytes. The
-dearest text for it in time is "a" and 2,047 of U+16127 under NFKC_CASEFOLD, which takes about
-1.05 ms on Go 1.27 and allocates about 625 KB, 76.3 times its bytes and the most that `Parse`
-allocates. On 1.26 the same text takes about 0.1 ms, and the dearest is "a" and a run of U+0F81,
-about 1.0 ms and 382 KB.
+of U+16127. `Parse` is bounded by its input ceiling, 8,192 code points, which are up to 32,768
+bytes: the form is put on the whole of a text that passes it, whatever the greatest length is, and
+the value's length is judged after. The dearest text for it in time is "a" and 8,191 of U+16127
+under NFKC_CASEFOLD, which takes about 4.1 ms on Go 1.27 and allocates about 2.45 MB, 74.8 times its
+bytes and the most that `Parse` allocates. On 1.26 the same text takes about 0.4 ms and allocates
+74 KB.
+
+The ceiling guards the cost of the form, which the marks raise most. Each of these is a letter and
+8,191 combining marks, 8,192 code points, read by a parser of the greatest length 2,048, so that the
+value is refused for its length after the form has been put on all of it. The marks are in
+descending runs of 24 classes (U+0315 of class 232, U+0301 of 230, U+0316 of 220 and so on down),
+in descending runs of two, or alternate between two. The best of 30 runs of
+`BenchmarkParseAtTheCeiling`, on the same machine; 8,192 letters of ASCII take 3 to 9 us under every
+form:
+
+| Form | 24 classes | 2 classes | 2 alternating | Go 1.26, 24 classes |
+|---|---:|---:|---:|---:|
+| `NFC`, `NFKC` | 0.61 ms | 0.49 ms | 0.47 ms | 0.72 ms |
+| `NFD`, `NFKD` | 0.60 ms | 0.50 ms | 0.44 ms | 0.70 ms |
+| `NFKC_CASEFOLD` | 1.30 ms | 1.07 ms | 1.05 ms | 1.49 ms |
+| `ASCII_CASEFOLD`, `NONE` | 0.05 ms | 0.04 ms | 0.04 ms | 0.06 ms |
+
+The cost grows with the text and no worse, and none of these takes more than the 4.1 ms above.
 
 The dearest run in memory is one that `norm` cuts. Those are the characters of class 0 that compose
 backward, 101 on 17.0 and 80 on 15.0, and U+0F81. `TestNoRunThatNormCutsCostsMoreThanItsText` tries
@@ -232,7 +267,8 @@ functions and methods once:
 ## Requirements
 
 Go 1.26.0 or later. Two dependencies: `ltr8.io/unicode-units` v1.0.0, of the ltr8 family, which
-counts a parser's lengths in code points and finds where a text is no UTF-8; and
+counts the input ceiling and the value's lengths in code points and finds where a text is no
+UTF-8; and
 `golang.org/x/text`, for normalization.
 
 ## Building

@@ -5,12 +5,21 @@ same in every port; its patch is this port's own.
 
 ## Unreleased
 
+- Changed: a parser's `MinLength` and `MaxLength` count the value, which is the text in the
+  profile's form, and no longer the text as it is given: `e` and U+0301 are one code point under
+  NFC. A text over 8,192 code points, counted as given and before the form, is refused first, as a
+  limit that no option moves: a `*LimitError` whose `Limit` is `LimitInputLength` (`INPUT_LENGTH`),
+  whose `Bound` is 8192 and whose `Index` is the byte where the 8,193rd code point starts. It is
+  a `ParserError`, and a switch over one needs its `default`. Bytes that are no UTF-8 are refused
+  for their place before the form, whatever the lengths are. The order is the ceiling, then a byte
+  that is no UTF-8, then the form, then the lengths of the value, then the rules. The conformance
+  suite is pinned to the hub's `main` of 2026-12-16, whose README lists this one limit.
+  (`Refs ltr8-io/ltr8-unicode-identifier#30, #62`)
 - Changed: the refusals of a read are a `ParserError`, an interface that `*SyntaxError` and
   `*ConstraintError` alone implement, the target of `errors.As` for either; a later version may add
   a kind, so a switch over it has a default. `*ParseError` is `*SyntaxError`, and
   `ConstraintError.Limit` is `Bound`, the figure the length was held to. The conformance suite is
-  pinned to the hub's `main` of 2026-12-16, which lists no limit of this library. (`Refs
-  ltr8-io/ltr8-unicode-identifier#62`)
+  pinned to the hub's `main` of 2026-12-16. (`Refs ltr8-io/ltr8-unicode-identifier#62`)
 - The first implementation, from the hub's issue
   [ltr8-io/ltr8-unicode-identifier#42](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/42):
   the identifier properties of UAX #31, the normalization forms of UAX #15, the profiles,

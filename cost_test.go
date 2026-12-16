@@ -132,7 +132,7 @@ var costCases = []costCase{
 		}
 		return nil
 	}},
-	{"Parse of a run of U+16127, NFKC_CASEFOLD", func(n int) string { return "a" + repeat("\U00016127", min(n, 2047)) }, func(text string) error {
+	{"Parse of a run of U+16127, NFKC_CASEFOLD", func(n int) string { return "a" + repeat("\U00016127", min(n, 8191)) }, func(text string) error {
 		p, err := identifier.NewProfile(identifier.ProfileOptions{Normalization: identifier.NFKCCasefold})
 		if err != nil {
 			return err
