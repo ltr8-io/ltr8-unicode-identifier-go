@@ -233,8 +233,8 @@ Each is easy to break silently; the test that holds it is named.
   at the first mark, and `BenchmarkParseOfARunOfMarksRefused` times that. The figures are the
   README's.
 - **A value need not read again where its form lengthened a run of marks past 30.** The count is of
-  the text as written (the hub's `docs/answers.md`, Marks in a row), so U+FF9E, U+FF9F, U+034E and 27
-  of U+0344 are read under NFKC, whose value holds 57 marks in a row and is refused as a text
+  the text as written (the hub's `docs/answers.md`, Marks in a row), so U+FF9E, U+FF9F, U+034E and
+  27 of U+0344 are read under NFKC, whose value holds 57 marks in a row and is refused as a text
   (`TestAValueWhoseFormLengthenedARunIsRefusedWhenReadAgain`; `FuzzRead` holds any other value to
   reading again as itself).
 - **A refusal holds no character of the text.** A `SyntaxError` is a rule, an index and whether the
