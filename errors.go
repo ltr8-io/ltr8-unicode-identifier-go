@@ -167,7 +167,8 @@ type ConstraintError struct {
 	// Constraint is the option that was broken.
 	Constraint Constraint
 	// Bound is the least or the greatest length, whichever Constraint names, in code points. It is
-	// the option's figure and nothing of the text.
+	// the option's figure and nothing of the text. A caller that builds the error sets Bound, since
+	// Go's zero value is 0, and -1 means none.
 	Bound int
 }
 
@@ -184,6 +185,9 @@ func (*ConstraintError) parserError() {}
 
 // Error says which length refused the text, the limit, and that it is in code points.
 func (e *ConstraintError) Error() string {
+	if e.Bound < 0 {
+		return "identifier: the text's length is refused by " + string(e.Constraint)
+	}
 	if e.Constraint == MinLength {
 		return "identifier: the text is shorter than " + itoa(e.Bound) + " code points"
 	}

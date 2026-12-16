@@ -243,6 +243,7 @@ func countsFault(res *result) (problems []string) {
 // the other is found.
 func checkAgainstReadme(t *testing.T, readme string) {
 	t.Helper()
+	assertNoLimits(t, readme)
 	families := map[string]int{}
 	for _, m := range regexp.MustCompile("(?m)^\\| \\[`([^`]+)`\\]\\([^)]+\\) \\| ([0-9,]+) \\|").
 		FindAllStringSubmatch(readme, -1) {
@@ -257,10 +258,11 @@ func checkAgainstReadme(t *testing.T, readme string) {
 	}
 	// The capabilities are the table under their heading, and no other: the table of ceilings under
 	// "The limits" has the same two columns.
-	section := readme
-	if _, after, ok := strings.Cut(readme, "\n## The capabilities\n"); ok {
-		section, _, _ = strings.Cut(after, "\n## ")
+	_, after, ok := strings.Cut(readme, "\n## The capabilities\n")
+	if !ok {
+		t.Fatal("the hub's README has no section \"The capabilities\"")
 	}
+	section, _, _ := strings.Cut(after, "\n## ")
 	capabilities := map[string]int{}
 	for _, m := range regexp.MustCompile("(?m)^\\| `([^`]+)` \\| ([0-9]+) \\|").FindAllStringSubmatch(section, -1) {
 		capabilities[m[1]], _ = strconv.Atoi(m[2])
