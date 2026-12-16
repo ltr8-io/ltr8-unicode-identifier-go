@@ -1,6 +1,7 @@
 package identifier_test
 
 import (
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -9,8 +10,8 @@ import (
 )
 
 // listedLimits are the refusals that the hub's README lists under "The limits", each with its
-// bound. This library has one, INPUT_LENGTH, which Parse answers as a *LimitError, so a limit that
-// the hub adds later fails the suite here and does not pass unheld.
+// bound. This library has two, INPUT_LENGTH and MARKS_IN_A_ROW, which Parse answers as a
+// *LimitError, so a limit that the hub adds later fails the suite here and does not pass unheld.
 func listedLimits(readme string) map[string]string {
 	limits := map[string]string{}
 	_, section, ok := strings.Cut(readme, "\n## The limits\n")
@@ -33,16 +34,19 @@ func listedLimits(readme string) map[string]string {
 	return limits
 }
 
-// assertTheLimits holds the hub's list of limits to the one that this port maps: INPUT_LENGTH, of
-// the figure that the port's *LimitError carries.
+// assertTheLimits holds the hub's list of limits to the two that this port maps: INPUT_LENGTH and
+// MARKS_IN_A_ROW, each of the figure that the port's *LimitError carries.
 func assertTheLimits(t *testing.T, readme string) {
 	t.Helper()
 	limits := listedLimits(readme)
-	want := map[string]string{"INPUT_LENGTH": strconv.Itoa(inputCeilingOfTheHub)}
-	if len(limits) != len(want) || limits["INPUT_LENGTH"] != want["INPUT_LENGTH"] {
+	want := map[string]string{"INPUT_LENGTH": strconv.Itoa(inputCeilingOfTheHub),
+		"MARKS_IN_A_ROW": strconv.Itoa(marksInARowOfTheHub)}
+	if !maps.Equal(limits, want) {
 		t.Errorf("the hub lists the limits %v, and the port maps exactly %v to a *LimitError", limits, want)
 	}
-	if !slices.Contains(identifierFormat.reasons, "INPUT_LENGTH") {
-		t.Error("the suite's reader does not list INPUT_LENGTH as a reason")
+	for reason := range want {
+		if !slices.Contains(identifierFormat.reasons, reason) {
+			t.Errorf("the suite's reader does not list %s as a reason", reason)
+		}
 	}
 }

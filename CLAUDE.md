@@ -187,22 +187,35 @@ Each is easy to break silently; the test that holds it is named.
   Latin and Armenian included (`TestRestrictionLevelsAndScriptsOfKnownTexts`).
 - **The zero values answer as the host does**: a scope that was never made is of the host's Unicode,
   and a parser of the default length is the zero parser
-  (`TestTheZeroValuesAnswerAsTheHostDoes`). A refusal for its length names the limit it broke
-  (`TestAConstraintNamesItsLimit`), and `IdentifierEnd` takes a medial character only before a
+  (`TestTheZeroValuesAnswerAsTheHostDoes`). A refusal for its length names the bound it broke
+  (`TestAConstraintNamesItsBound`), and `IdentifierEnd` takes a medial character only before a
   Continue one (`TestIdentifierEndStopsBeforeAMedialThatNothingFollows`).
 - **ASCII_CASEFOLD folds A to Z and nothing else**, and says so of each letter
   (`TestAsciiCasefoldIsAskedOfEveryLetter`).
 - **A parser refuses by rule and byte index, and the rules are the hub's**: the text's length is
   judged first against the input ceiling of 8,192 code points, as given; then a byte that is no
-  UTF-8, at the first of them; then the form, once; then the value's length, in code points, min
-  then max; then each character. `MaxLength` of 0 is the default, 256. The lengths, the options
-  that make no parser, the value a refusal carries and the index into it are held by the suite and
-  by `TestParse`, `TestParserOptions` and `TestAnIncoherentProfileIsRefused`.
+  UTF-8, at the first of them; then more than 30 marks in a row, as given; then the form, once;
+  then the value's length, in code points, min then max; then each character. `MaxLength` of 0 is
+  the default, 256. The lengths, the options that make no parser, the value a refusal carries and
+  the index into it are held by the suite and by `TestParse`, `TestParserOptions` and
+  `TestAnIncoherentProfileIsRefused`.
 - **The ceiling is a limit, and no length option moves it.** A text over 8,192 code points is a
   `*LimitError`: `Limit` `INPUT_LENGTH`, `Bound` 8192 and the byte `Index` of the 8,193rd code
   point, and nothing of the text. It is neither a `*SyntaxError` nor a `*ConstraintError`
   (`TestTheInputCeilingIsOfTheTextAsItIsGiven`, `TestALimitErrorHoldsNothingOfTheText`). The hub's
-  README must list exactly that one limit, with that figure (`TestHub`).
+  README must list exactly that limit and the next, with their figures (`TestHub`).
+- **More than 30 marks in a row is the second limit, and no form or option moves it.** It is a
+  `*LimitError`: `Limit` `MARKS_IN_A_ROW`, `Bound` 30 and the byte `Index` of the run's first mark,
+  and nothing of the text. A mark is a code point of `Mn`, `Mc` or `Me` by the Go's Unicode, and
+  U+FF9E and U+FF9F; a default ignorable that is no mark neither counts nor ends a run; anything
+  else ends it. The text is counted as given, so it holds under `NONE` and `ASCII_CASEFOLD` as
+  under the rest, after the ceiling and a byte that is no UTF-8 and before the form. One scan of
+  the text, which only a text of more than 62 bytes needs, and no allocation
+  (`TestMarksInARowAreALimit`, `TestMarksInARowAreJudgedInTheirPlaceInTheOrder`,
+  `TestAMarksInARowErrorHoldsNothingOfTheText`, `TestARunIsEndedByAsciiOfEveryLength`,
+  `TestARunIsJudgedBeforeEveryForm`; `FuzzRead` holds it to another count). It is why the
+  form's reordering is linear: no sort is over more than 63 non-starters. The port's own form code
+  (`normalize.go`) is unchanged by it.
 - **A length is in code points, and counts only where it must.** `MinLength` and `MaxLength` count
   the value, which the form makes, and never the text (`TestALengthIsOfTheValue`). A character is
   one however many bytes it has, and each maximal subpart of bytes that are no UTF-8 is one, which
@@ -214,8 +227,11 @@ Each is easy to break silently; the test that holds it is named.
   `TestTheInputCeilingIsCountedNoFurtherThanItNeeds`), and a read of a text refused at its place
   reads no further than the place (`TestAQuestionReadsOnlyWhatItNeeds`). The limits are held at, one
   under and one over with characters of one to four bytes (`TestALengthIsInCodePoints`). The
-  ceiling's worst case, a letter and 8,191 marks in descending runs under every form, is timed by
-  `BenchmarkParseAtTheCeiling`, and its figures are the README's.
+  ceiling's worst case is timed under every form by `BenchmarkParseAtTheCeiling`: U+1F82 and 30
+  of U+0344 again and again, which is the longest run of non-starters that a parser puts in order,
+  U+FDFA, and "a" and U+1FAF. A letter and 8,191 marks in descending runs is refused for its run,
+  at the first mark, and `BenchmarkParseOfARunOfMarksRefused` times that. The figures are the
+  README's.
 - **A refusal holds no character of the text.** A `SyntaxError` is a rule, an index and whether the
   index is into the text in the profile's form (`InForm`), and no text: its message is compared
   whole, and neither `%v`, `%+v`, `%#v` nor `json.Marshal` of an error prints a character of the

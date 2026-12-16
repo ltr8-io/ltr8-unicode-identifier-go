@@ -35,10 +35,10 @@ func BenchmarkParse(b *testing.B) {
 		{"U+FDFA, NFKC, 256 code points, refused", compat, strings.Repeat("\ufdfa", 256), false},
 		{"U+FDFA, NFKC, 2048 code points, refused", compat, strings.Repeat("\ufdfa", 2048), false},
 		{"U+FDFA, NFKC_CASEFOLD, 2048 code points, refused", folding, strings.Repeat("\ufdfa", 2048), false},
-		// U+16127 is assigned in Unicode 16.0, so a host before it refuses the text.
-		{"a and 2047 times U+16127, NFKC_CASEFOLD, the dearest in time", folding, "a" + strings.Repeat("\U00016127", 2047), identifier.HostVersion() >= identifier.V16_0},
+		// Each U+1FAF is two code points in the form, so 1023 of them and a letter are read.
+		{"a and 1023 times U+1FAF, NFKC_CASEFOLD, the dearest in time", folding, "a" + strings.Repeat("\u1faf", 1023), true},
 		// The value is over the greatest length, and the form is put on the whole text first.
-		{"a and 8191 times U+16127, NFKC_CASEFOLD, the ceiling, refused", folding, "a" + strings.Repeat("\U00016127", 8191), false},
+		{"a and 8191 times U+1FAF, NFKC_CASEFOLD, the ceiling, refused", folding, "a" + strings.Repeat("\u1faf", 8191), false},
 	} {
 		if _, err := c.parser.Parse(c.text); (err == nil) != c.reads {
 			b.Fatalf("%s: %v", c.name, err)
@@ -95,7 +95,8 @@ func markClasses(n int) []rune {
 }
 
 // descending is a letter and 8,191 marks in as many runs as there are marks given, each of one
-// mark and of the class below the one before: the order that a form has most to reorder.
+// mark and of the class below the one before: the order that a form has most to reorder. A parser
+// refuses it for its run of marks.
 func descending(marks []rune) string {
 	var b strings.Builder
 	b.WriteByte('a')
@@ -110,28 +111,46 @@ func descending(marks []rune) string {
 	return b.String()
 }
 
-// BenchmarkParseAtTheCeiling reads the dearest texts of the input ceiling, 8,192 code points, under
-// every form: a letter and 8,191 marks in descending runs of 24 classes and of two, one that
-// alternates two classes, and 8,192 letters of ASCII. The marks are what the form reorders, and the
+// longestRuns is U+1F82 and 30 of U+0344, and so on again, to 8,192 code points: the groups are
+// 31 code points, 264 of them and the first 8 of another. U+1F82 is a starter, so no run passes 30,
+// and a form makes of each group 63 non-starters in a row to put in order.
+func longestRuns() string {
+	group := "\u1f82" + strings.Repeat("\u0344", 30)
+	return strings.Repeat(group, 8192/31) + "\u1f82" + strings.Repeat("\u0344", 8192%31-1)
+}
+
+var forms = []identifier.Normalization{identifier.NFC, identifier.NFD, identifier.NFKC, identifier.NFKD,
+	identifier.NFKCCasefold, identifier.ASCIICasefold, identifier.NoNormalization}
+
+// atTheCeiling makes the parser of a form, whose greatest length is the upper bound.
+func atTheCeiling(b *testing.B, form identifier.Normalization) identifier.Parser {
+	b.Helper()
+	profile, err := identifier.NewProfile(identifier.ProfileOptions{Normalization: form})
+	if err != nil {
+		b.Fatal(err)
+	}
+	parser, err := identifier.NewParser(profile, identifier.ParserOptions{MaxLength: identifier.UpperMaxLength})
+	if err != nil {
+		b.Fatal(err)
+	}
+	return parser
+}
+
+// BenchmarkParseAtTheCeiling reads texts of the input ceiling, 8,192 code points, that no limit
+// refuses and that cost the most, under every form: U+1F82 and 30 of U+0344, again and again, whose
+// runs of marks are the longest that a parser puts in order; U+FDFA, 18 times as long in NFKC; a
+// letter and 8,191 of U+1FAF, the dearest under NFKC_CASEFOLD; and 8,192 letters of ASCII. The
 // value of each is over the greatest length, so the read is refused after the form has been put on
 // the text, which is the whole cost. The README states the times.
 func BenchmarkParseAtTheCeiling(b *testing.B) {
 	texts := []struct{ name, text string }{
-		{"24 classes", descending(markClasses(24))},
-		{"2 classes", descending(markClasses(2))},
-		{"2 classes alternating", "a" + strings.Repeat("\u0315\u0316", 4095) + "\u0315"},
+		{"U+1F82 and 30 of U+0344", longestRuns()},
+		{"U+FDFA", strings.Repeat("\ufdfa", 8192)},
+		{"a and U+1FAF", "a" + strings.Repeat("\u1faf", 8191)},
 		{"ASCII", strings.Repeat("a", 8192)},
 	}
-	for _, form := range []identifier.Normalization{identifier.NFC, identifier.NFD, identifier.NFKC, identifier.NFKD,
-		identifier.NFKCCasefold, identifier.ASCIICasefold, identifier.NoNormalization} {
-		profile, err := identifier.NewProfile(identifier.ProfileOptions{Normalization: form})
-		if err != nil {
-			b.Fatal(err)
-		}
-		parser, err := identifier.NewParser(profile, identifier.ParserOptions{MaxLength: identifier.UpperMaxLength})
-		if err != nil {
-			b.Fatal(err)
-		}
+	for _, form := range forms {
+		parser := atTheCeiling(b, form)
 		for _, c := range texts {
 			if n := len([]rune(c.text)); n != 8192 {
 				b.Fatalf("%s: %d code points", c.name, n)
@@ -140,6 +159,37 @@ func BenchmarkParseAtTheCeiling(b *testing.B) {
 			var ce *identifier.ConstraintError
 			if !errors.As(err, &ce) || ce.Constraint != identifier.MaxLength {
 				b.Fatalf("%v, %s: %v, want a refusal by MAX_LENGTH", form, c.name, err)
+			}
+			b.Run(form.String()+"/"+c.name, func(b *testing.B) {
+				b.ReportAllocs()
+				for range b.N {
+					sinkString, sinkError = parser.Parse(c.text)
+				}
+			})
+		}
+	}
+}
+
+// BenchmarkParseOfARunOfMarksRefused reads the texts that the ceiling's dearest used to be, a
+// letter and 8,191 marks in descending runs of 24 classes and of two, and one that alternates two
+// classes, each of which is refused now for its run of marks, whatever the form, at the first
+// mark. It is the cost of finding the run, and of nothing else.
+func BenchmarkParseOfARunOfMarksRefused(b *testing.B) {
+	texts := []struct{ name, text string }{
+		{"24 classes", descending(markClasses(24))},
+		{"2 classes", descending(markClasses(2))},
+		{"2 classes alternating", "a" + strings.Repeat("\u0315\u0316", 4095) + "\u0315"},
+	}
+	for _, form := range forms {
+		parser := atTheCeiling(b, form)
+		for _, c := range texts {
+			if n := len([]rune(c.text)); n != 8192 {
+				b.Fatalf("%s: %d code points", c.name, n)
+			}
+			_, err := parser.Parse(c.text)
+			var le *identifier.LimitError
+			if !errors.As(err, &le) || le.Limit != identifier.LimitMarksInARow || le.Index != 1 {
+				b.Fatalf("%v, %s: %v, want a refusal by MARKS_IN_A_ROW at 1", form, c.name, err)
 			}
 			b.Run(form.String()+"/"+c.name, func(b *testing.B) {
 				b.ReportAllocs()

@@ -22,6 +22,24 @@ type costCase struct {
 
 func repeat(s string, n int) string { return strings.Repeat(s, n) }
 
+// parseUnderFolding asks a parser of NFKC_CASEFOLD, of the upper bound, to read text, and says
+// nothing of a refusal of its own.
+func parseUnderFolding(text string) error {
+	p, err := identifier.NewProfile(identifier.ProfileOptions{Normalization: identifier.NFKCCasefold})
+	if err != nil {
+		return err
+	}
+	parser, err := identifier.NewParser(p, identifier.ParserOptions{MaxLength: identifier.UpperMaxLength})
+	if err != nil {
+		return err
+	}
+	_, err = parser.Parse(text)
+	if err != nil && !strings.Contains(err.Error(), "identifier:") {
+		return err
+	}
+	return nil
+}
+
 var costCases = []costCase{
 	{"a run of marks, NFC violation", func(n int) string { return "\u00e1" + repeat("\u0301", n) }, func(text string) error {
 		if v, ok := (identifier.Profile{}).Violation(text); ok {
@@ -132,21 +150,12 @@ var costCases = []costCase{
 		}
 		return nil
 	}},
-	{"Parse of a run of U+16127, NFKC_CASEFOLD", func(n int) string { return "a" + repeat("\U00016127", min(n, 8191)) }, func(text string) error {
-		p, err := identifier.NewProfile(identifier.ProfileOptions{Normalization: identifier.NFKCCasefold})
-		if err != nil {
-			return err
-		}
-		parser, err := identifier.NewParser(p, identifier.ParserOptions{MaxLength: identifier.UpperMaxLength})
-		if err != nil {
-			return err
-		}
-		_, err = parser.Parse(text)
-		if err != nil && !strings.Contains(err.Error(), "identifier:") {
-			return err
-		}
-		return nil
-	}},
+	{"Parse of a run of U+1FAF, NFKC_CASEFOLD", func(n int) string { return "a" + repeat("\u1faf", min(n, 8191)) }, parseUnderFolding},
+	// A run of marks past 30 is refused, so the longest runs that a parser puts in order are
+	// U+1F82 and 30 of U+0344, and again.
+	{"Parse of U+1F82 and 30 of U+0344, again and again, NFKC_CASEFOLD", func(n int) string {
+		return repeat("\u1f82"+repeat("\u0344", 30), min(n, 8192)/31)
+	}, parseUnderFolding},
 	{"a long text no UTF-8", func(n int) string { return repeat("a\xff", n/2) }, func(text string) error {
 		if (identifier.Parser{}).Valid(text) {
 			return fmt.Errorf("valid")
