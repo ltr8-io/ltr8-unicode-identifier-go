@@ -186,7 +186,7 @@ func (*ConstraintError) parserError() {}
 // Error says which length refused the text, the limit, and that it is in code points.
 func (e *ConstraintError) Error() string {
 	if e.Bound < 0 {
-		return "identifier: the text's length is refused by " + string(e.Constraint)
+		return "identifier: the text's length is refused by " + e.Constraint.String()
 	}
 	if e.Constraint == MinLength {
 		return "identifier: the text is shorter than " + itoa(e.Bound) + " code points"
