@@ -235,12 +235,14 @@ order, the longest a parser sorts. The others are U+FDFA, 18 characters out of e
 | `ASCII_CASEFOLD` | 0.15 ms | 0.17 ms | 0.17 ms | 9.8 us | 0.15 ms |
 | `NONE` | 0.14 ms | 0.15 ms | 0.16 ms | 2.9 us | 0.14 ms |
 
-The dearest text found of `Parse` in time on Go 1.27 is "a" and 8,191 of U+1FAF under
-NFKC_CASEFOLD, about 3.1 ms (U+1FAF is one of a tied family of Greek letters with iota subscript), and U+FDFA 8,192 times under NFKC, about 3.0 ms. On Go 1.26 they take about 3.7 ms and 3.3
-ms. The most that `Parse` allocates is 1.52 MB, by U+FDFA under NFKC, 62 times its bytes in 13
-allocations, and the most for its bytes is U+1F82 and 30 of U+0344 under NFKC_CASEFOLD, 1.33 MB for
-16,649 bytes, 80 times, in 288 allocations. `TestNoQuestionCostsMoreThanItsText` holds both to 100
-times. The scan that finds a run costs about 1.5 us over 8,192 letters of ASCII, which the table's
+The dearest text found of `Parse` in time on Go 1.27 is "a" and 8,191 of U+1FAF under NFKC_CASEFOLD,
+about 3.1 ms (U+1FAF is one of a tied family of Greek letters with iota subscript), and U+FDFA 8,192
+times under NFKC, about 3.0 ms. On Go 1.26 they take about 3.7 ms and 3.3 ms. The most that `Parse`
+allocates is 1.52 MB, by U+FDFA under NFKC, 62 times its bytes in 13 allocations, and the most for
+its bytes is U+1F82 and 30 of U+0344 under NFKC_CASEFOLD, 1.33 MB for 16,649 bytes, 80 times, in 288
+allocations. `TestNoQuestionCostsMoreThanItsText` holds both to 100 times.
+
+The scan that finds a run costs about 1.5 us over 8,192 letters of ASCII, which the table's
 fourth column holds, and up to a fifth more over 2,048 characters of Han.
 
 A text of 8,192 code points whose marks run past 30 is refused at the run, whatever the form. A
@@ -248,8 +250,8 @@ letter and 8,191 marks in descending runs of 24 classes (U+0315 of class 232, U+
 of 220 and so on down) is refused in 37 us, one in descending runs of two in 28 us, and one that
 alternates two in 28 us, under every form, by `BenchmarkParseOfARunOfMarksRefused`. Most of that is
 counting the 8,192 code points for the ceiling. A letter and 8,191 of U+0F81, or on Go 1.27 of
-U+16127, is of that kind, and is refused in 44 us (U+0F81) and 67 us (U+16127): each is a mark, and each was the dearest
-text before.
+U+16127, is of that kind, and is refused in 44 us (U+0F81) and 67 us (U+16127): each is a mark,
+and each was the dearest text before.
 
 The dearest run in memory is one that `norm` cuts. Those are the characters of class 0 that compose
 backward, 101 on 17.0 and 80 on 15.0, and U+0F81. `TestNoRunThatNormCutsCostsMoreThanItsText` tries

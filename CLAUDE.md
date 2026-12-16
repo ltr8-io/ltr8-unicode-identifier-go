@@ -197,7 +197,8 @@ Each is easy to break silently; the test that holds it is named.
   UTF-8, at the first of them; then more than 30 marks in a row, as given; then the form, once;
   then the value's length, in code points, min then max; then each character. `MaxLength` of 0 is
   the default, 256. The lengths, the options that make no parser, the value a refusal carries and
-  the index into it are held by the suite and by `TestParse`, `TestParserOptions` and `TestAnIncoherentProfileIsRefused`.
+  the index into it are held by the suite and by `TestParse`, `TestParserOptions` and
+  `TestAnIncoherentProfileIsRefused`.
 - **The ceiling is a limit, and no length option moves it.** A text over 8,192 code points is a
   `*LimitError`: `Limit` `INPUT_LENGTH`, `Bound` 8192 and the byte `Index` of the 8,193rd code
   point, and nothing of the text. It is neither a `*SyntaxError` nor a `*ConstraintError`
@@ -211,7 +212,8 @@ Each is easy to break silently; the test that holds it is named.
   under the rest, after the ceiling and a byte that is no UTF-8 and before the form. One scan of
   the text, which only a text of more than 62 bytes needs, and no allocation
   (`TestMarksInARowAreALimit`, `TestMarksInARowAreJudgedInTheirPlaceInTheOrder`,
-  `TestAMarksInARowErrorHoldsNothingOfTheText`; `FuzzRead` holds it to another count). It is why the
+  `TestAMarksInARowErrorHoldsNothingOfTheText`, `TestARunIsEndedByAsciiOfEveryLength`,
+  `TestARunIsJudgedBeforeEveryForm`; `FuzzRead` holds it to another count). It is why the
   form's reordering is linear: no sort is over more than 63 non-starters. The port's own form code
   (`normalize.go`) is unchanged by it.
 - **A length is in code points, and counts only where it must.** `MinLength` and `MaxLength` count
