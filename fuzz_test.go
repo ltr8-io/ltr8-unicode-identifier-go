@@ -18,7 +18,7 @@ func FuzzRead(f *testing.F) {
 	for _, text := range []string{
 		"", "a", "_a", "a_", "caf\u00e9", "cafe\u0301", "e\u0301\u0301\u0316", "\ufdfa", "\u0628\u200c\u0628", "\u0915\u094d\u200d\u0937",
 		"paypal", "p\u0430ypal", "a-b", "a--b", "a-", "\xff", "a\xc3", "a\xed\xa0\x80", "\u212b", "\ufb01", "\u1d15e", "a\u0301\u0316\u0301",
-		"q" + strings.Repeat("\u0316", 31), "\U0001d15e\u200c", strings.Repeat("a", 257), "\u3164", "a b", "\u00b7",
+		"q" + strings.Repeat("\u0316", 31), "\U0001d15e\u200c", strings.Repeat("a", 257), strings.Repeat("a", 8193), strings.Repeat("\u00ad", 8193), "\u3164", "a b", "\u00b7",
 	} {
 		for _, o := range []byte{0, 1, 2, 3, 4, 5, 6} {
 			f.Add(text, o, uint16(0), uint16(0), "-.", "", "")
@@ -71,6 +71,7 @@ func FuzzRead(f *testing.F) {
 		} else {
 			var pe *identifier.SyntaxError
 			var ce *identifier.ConstraintError
+			var le *identifier.LimitError
 			switch {
 			case errors.As(err, &pe):
 				subject := text
@@ -87,16 +88,31 @@ func FuzzRead(f *testing.F) {
 					t.Fatalf("%q: a rule %v", text, pe.Rule)
 				}
 			case errors.As(err, &ce):
-				if n := codePoints(text); ce.Constraint == identifier.MaxLength && n <= ce.Bound || ce.Constraint == identifier.MinLength && n >= ce.Bound {
+				// The length is the value's, which the form makes of a text that is UTF-8.
+				if !utf8.ValidString(text) {
+					t.Fatalf("%q: refused for a length, and is no UTF-8", text)
+				}
+				if n := codePoints(form.Apply(text)); ce.Constraint == identifier.MaxLength && n <= ce.Bound ||
+					ce.Constraint == identifier.MinLength && n >= ce.Bound {
 					t.Fatalf("%q: refused for its length by %v", text, ce)
+				}
+			case errors.As(err, &le):
+				// The text is past the input ceiling, whatever its value is, and the index is
+				// where the first code point past it starts.
+				if n := codePoints(text); n <= inputCeilingOfTheHub || le.Limit != identifier.LimitInputLength ||
+					le.Bound != inputCeilingOfTheHub {
+					t.Fatalf("%q: refused by %v, and has %d code points", text, le, n)
+				}
+				if le.Index < 0 || le.Index > len(text) || codePoints(text[:le.Index]) != inputCeilingOfTheHub {
+					t.Fatalf("%q: the limit's index %d is not that of code point %d", text, le.Index, inputCeilingOfTheHub)
 				}
 			default:
 				t.Fatalf("%q: %v", text, err)
 			}
-			if ce == nil {
-				// A text that no length refuses is of a length that the parser admits.
-				if n := codePoints(text); n < parser.MinLength() || n > parser.MaxLength() {
-					t.Fatalf("%q: of %d code points, and refused for no length", text, n)
+			if ce == nil && le == nil && utf8.ValidString(text) {
+				// A text that no length refuses has a value of a length that the parser admits.
+				if n := codePoints(form.Apply(text)); n < parser.MinLength() || n > parser.MaxLength() {
+					t.Fatalf("%q: of %d code points in its value, and refused for no length", text, n)
 				}
 			}
 			for _, verb := range []string{err.Error()} {

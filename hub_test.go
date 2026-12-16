@@ -25,7 +25,7 @@ var identifierFormat = suiteFormat{
 	options: []string{"start_base", "continue_base", "start_add", "continue_add", "medial", "exclude", "normalization",
 		"min_length", "max_length"},
 	reasons: []string{"EMPTY", "NOT_START_CHARACTER", "JOINER_OUT_OF_CONTEXT", "MEDIAL_AFTER_MEDIAL",
-		"NOT_IDENTIFIER_CHARACTER", "MEDIAL_AT_END"},
+		"NOT_IDENTIFIER_CHARACTER", "MEDIAL_AT_END", "INPUT_LENGTH"},
 	constraints: []string{"min_length", "max_length"},
 	defaults:    []string{"max_length"},
 	indexed:     true,
@@ -36,17 +36,17 @@ var formats = map[string]suiteFormat{"identifier": identifierFormat}
 // The cases of the suite at the commit that scripts/fetch-references.sh pins, by family, as the
 // hub's README counts them. A moved pin changes them, and shows here what it brings.
 var wantCases = map[string]int{
-	"choice-lengths": 90, "choice-octets": 257, "choice-surrogates": 39, "first-fault": 27, "forms": 238, "joiners": 107,
+	"choice-ceiling": 38, "choice-lengths": 101, "choice-octets": 257, "choice-surrogates": 39, "first-fault": 27, "forms": 238, "joiners": 107,
 	"long-runs": 88, "no-joiners": 11, "options": 108, "profiles": 160, "properties": 466, "sampled": 60, "shapes": 85,
 	"values": 74,
 }
 
-const wantCasesTotal = 1810
+const wantCasesTotal = 1859
 
 var wantFormats = map[string]int{"identifier": wantCasesTotal}
 
 // The capabilities of the suite, and the cases that each marks.
-var wantMarked = map[string]int{"joiners": 107, "lone_surrogates": 39, "octets": 257}
+var wantMarked = map[string]int{"joiners": 107, "lone_surrogates": 42, "octets": 266}
 
 // The port's declarations of what it lacks, which docs/differences.md of the hub states: a Go
 // string holds bytes and no lone surrogate, and a Go of Unicode 15.0 has U+200C and U+200D in no
@@ -65,7 +65,7 @@ const (
 	// wantZeroMax is the cases that state a max_length of 0, which this port makes the default of.
 	wantZeroMax = 3
 	// wantOctets is the cases of octets, which this port asks, since a Go string is bytes.
-	wantOctets = 257
+	wantOctets = 266
 )
 
 // The cases skipped, on a Go that has joiners and on one that has not. A case that two declarations
@@ -74,11 +74,11 @@ func wantSkipped() int {
 	if identifier.HostVersion() < identifier.V15_1 {
 		return wantSkippedOf15_0
 	}
-	return 39
+	return 42
 }
 
 // wantSkippedOf15_0 is 39 and 107 and the cases that a lone surrogate and a joiner both mark.
-const wantSkippedOf15_0 = 39 + 107 - 0
+const wantSkippedOf15_0 = 42 + 107 - 0
 
 type result struct {
 	files, cases, run, passed, negative, zeroMax, octets, skipped int
@@ -243,7 +243,7 @@ func countsFault(res *result) (problems []string) {
 // the other is found.
 func checkAgainstReadme(t *testing.T, readme string) {
 	t.Helper()
-	assertNoLimits(t, readme)
+	assertTheLimits(t, readme)
 	families := map[string]int{}
 	for _, m := range regexp.MustCompile("(?m)^\\| \\[`([^`]+)`\\]\\([^)]+\\) \\| ([0-9,]+) \\|").
 		FindAllStringSubmatch(readme, -1) {
@@ -445,6 +445,18 @@ func ruleNamed(name string) (identifier.Rule, bool) {
 	return 0, false
 }
 
+// inputCeilingOfTheHub is the figure that the hub's README states for INPUT_LENGTH, 8,192;
+// assertTheLimits holds it to the README.
+const inputCeilingOfTheHub = 8192
+
+// limitNamed is the limit of a reason that the hub lists as one, and "" for any other reason.
+func limitNamed(reason string) identifier.Limit {
+	if identifier.Limit(reason) == identifier.LimitInputLength {
+		return identifier.LimitInputLength
+	}
+	return ""
+}
+
 func constraintNamed(name string) (identifier.Constraint, bool) {
 	for _, c := range []identifier.Constraint{identifier.MinLength, identifier.MaxLength} {
 		if strings.ToLower(c.String()) == name {
@@ -529,6 +541,20 @@ func judge(c suiteCase, p identifier.Parser) error {
 		want := string(points)
 		if err != nil || got != want || !valid {
 			return fmt.Errorf("Parse(%q) = %q, %v, Valid %v, want %q", c.text, got, err, valid, want)
+		}
+		return nil
+	case limitNamed(c.reason) != "":
+		var le *identifier.LimitError
+		if !errors.As(err, &le) || le.Limit != limitNamed(c.reason) || le.Bound != inputCeilingOfTheHub || le.Index != c.index ||
+			got != "" || valid {
+			return fmt.Errorf("Parse(%q) = %q, %v, Valid %v, want the limit %s of %d at %d", c.text, got, err, valid,
+				c.reason, inputCeilingOfTheHub, c.index)
+		}
+		var pe identifier.ParserError
+		var se *identifier.SyntaxError
+		var ce *identifier.ConstraintError
+		if !errors.As(err, &pe) || errors.As(err, &se) || errors.As(err, &ce) {
+			return fmt.Errorf("the limit of %q is %T, which is a ParserError and neither of the other two", c.text, err)
 		}
 		return nil
 	case c.constraint != "":

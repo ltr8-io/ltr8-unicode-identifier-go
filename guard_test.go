@@ -47,29 +47,27 @@ func refuses(t *testing.T, name string, f func()) {
 	f()
 }
 
-// A text that the length refuses by its size is refused before a byte of it is read: a text of
-// more than four times the limit in bytes, which has more than the limit in code points however its
-// bytes are made, and one of fewer bytes than the least. Every text here is of memory that faults,
-// so a scan before the judgement is a failed test and no crash.
-func TestNoTextThatTheLengthRefusesBySizeIsRead(t *testing.T) {
+// A text that the input ceiling refuses by its size is refused before a byte of it is read: one of
+// more than four times the ceiling in bytes has more than the ceiling in code points however its
+// bytes are made. Every text here is of memory that faults, so a scan before the judgement is a
+// failed test and no crash. Valid reads nothing of it, and Parse reads the first 8,192 characters,
+// as many as the index it answers needs, and no more. The limit is the same under every option and
+// profile, and no length of the value is asked of a text that is over it.
+func TestNoTextThatTheInputCeilingRefusesBySizeIsRead(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		n          int
-		options    identifier.ParserOptions
-		constraint identifier.Constraint
+		name    string
+		n       int
+		options identifier.ParserOptions
 	}{
-		{"past four times the default", 1025, identifier.ParserOptions{}, identifier.MaxLength},
-		{"far past the default", 1 << 24, identifier.ParserOptions{}, identifier.MaxLength},
-		{"past four times a maximum", 33, identifier.ParserOptions{MaxLength: 8}, identifier.MaxLength},
-		{"past four times the upper bound", 8193, identifier.ParserOptions{MaxLength: 2048}, identifier.MaxLength},
-		{"past the default, a least set", 1025, identifier.ParserOptions{MinLength: 8}, identifier.MaxLength},
-		{"below a least", 7, identifier.ParserOptions{MinLength: 8, MaxLength: 64}, identifier.MinLength},
-		{"below a least, of one", 1, identifier.ParserOptions{MinLength: 2}, identifier.MinLength},
+		{"past four times the ceiling", 4*inputCeilingOfTheHub + 1, identifier.ParserOptions{}},
+		{"far past the ceiling", 1 << 26, identifier.ParserOptions{}},
+		{"a greatest of the upper bound", 1 << 20, identifier.ParserOptions{MaxLength: 2048}},
+		{"a least set", 1 << 20, identifier.ParserOptions{MinLength: 8, MaxLength: 64}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			debug.SetPanicOnFault(true)
 			t.Cleanup(func() { debug.SetPanicOnFault(false) })
-			text := guardedText(t, "", tc.n)
+			text := guardedText(t, strings.Repeat("a", inputCeilingOfTheHub), tc.n)
 			parser, err := identifier.NewParser(identifier.Profile{}, tc.options)
 			must(t, err)
 			parsers := map[string]identifier.Parser{"the parser of options": parser}
@@ -79,8 +77,9 @@ func TestNoTextThatTheLengthRefusesBySizeIsRead(t *testing.T) {
 			for name, p := range parsers {
 				refuses(t, name, func() {
 					_, err := p.Parse(text)
-					if c, ok := err.(*identifier.ConstraintError); !ok || c.Constraint != tc.constraint {
-						t.Errorf("%s: %v, want a refusal by %s", name, err, tc.constraint)
+					if l, ok := err.(*identifier.LimitError); !ok || l.Limit != identifier.LimitInputLength ||
+						l.Bound != inputCeilingOfTheHub || l.Index != inputCeilingOfTheHub {
+						t.Errorf("%s: %v, want the limit INPUT_LENGTH at %d", name, err, inputCeilingOfTheHub)
 					}
 					if p.Valid(text) {
 						t.Errorf("%s: Valid", name)
@@ -91,25 +90,28 @@ func TestNoTextThatTheLengthRefusesBySizeIsRead(t *testing.T) {
 	}
 }
 
-// A text between the limit and four times it in bytes is counted, and no further than the limit
-// needs: its first characters are readable and the memory after them faults, so a count to the end
-// is a failed test and no crash. The characters are of one to four bytes.
-func TestALengthIsCountedNoFurtherThanTheLimitNeeds(t *testing.T) {
+// A text between the ceiling and four times it in bytes is counted, and no further than the ceiling
+// needs: its first 8,192 characters are readable and the memory after them faults, so a count to
+// the end is a failed test and no crash. The characters are of one to four bytes.
+func TestTheInputCeilingIsCountedNoFurtherThanItNeeds(t *testing.T) {
 	for _, character := range []string{"a", "\u00e9", "\u4e00", "\U00020000"} {
 		t.Run(fmt.Sprintf("%U", []rune(character)[0]), func(t *testing.T) {
 			debug.SetPanicOnFault(true)
 			t.Cleanup(func() { debug.SetPanicOnFault(false) })
-			// 257 characters are the limit and one more, and the next page is not readable. The
-			// text is of at most four times the limit in bytes, so its size settles nothing.
-			prefix := strings.Repeat(character, 255) + "aa"
-			text := guardedText(t, prefix, 4*256)
+			// The ceiling's characters and one more, and the next page is not readable. The text is
+			// of at most four times the ceiling in bytes, so its size settles nothing.
+			prefix := strings.Repeat(character, inputCeilingOfTheHub-1) + "aa"
+			index := len(prefix) - 1
+			text := guardedText(t, prefix, max(4*inputCeilingOfTheHub, len(prefix)))
 			parser, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{})
 			must(t, err)
 			refuses(t, "Parse", func() {
 				_, err := parser.Parse(text)
-				if c, ok := err.(*identifier.ConstraintError); !ok || c.Constraint != identifier.MaxLength {
-					t.Errorf("Parse: %v, want a refusal by %s", err, identifier.MaxLength)
+				if l, ok := err.(*identifier.LimitError); !ok || l.Index != index {
+					t.Errorf("Parse: %v, want the limit INPUT_LENGTH at %d", err, index)
 				}
+			})
+			refuses(t, "Valid", func() {
 				if parser.Valid(text) {
 					t.Error("Valid")
 				}

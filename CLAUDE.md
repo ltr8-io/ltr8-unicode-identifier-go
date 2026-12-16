@@ -109,7 +109,8 @@ is ready itself. The steps are the standards' `docs/port-setup.md`, Go, Release.
 
 - Go 1.26.0, and two dependencies, which `go.sum` pins
   (`TestTheDependenciesAreTheFamilyAndNormalization`). `ltr8.io/unicode-units` v1.0.0, of the ltr8
-  family, counts a parser's lengths in code points and finds where a text is no UTF-8; only
+  family, counts the input ceiling and the value's lengths in code points and finds where a text is
+  no UTF-8; only
   `parser.go` imports it. `golang.org/x/text`, for the forms alone, is the one outside the family,
   which the standards' `docs/unicode-identifier-ports.md` allows. No `unsafe` and no `reflect`
   outside the tests.
@@ -191,26 +192,35 @@ Each is easy to break silently; the test that holds it is named.
   Continue one (`TestIdentifierEndStopsBeforeAMedialThatNothingFollows`).
 - **ASCII_CASEFOLD folds A to Z and nothing else**, and says so of each letter
   (`TestAsciiCasefoldIsAskedOfEveryLetter`).
-- **A parser refuses by rule and byte index, and the rules are the hub's**: the length is judged
-  first, in code points, min then max; then a byte that is no UTF-8, at the first of them; then
-  the form, once; then each character. `MaxLength` of 0 is the default, 256. The lengths, the
-  options that make no parser, the value a refusal carries and the index into it are held by the
-  suite and by `TestParse`, `TestParserOptions` and `TestAnIncoherentProfileIsRefused`.
-- **A length is in code points, and counts only where it must.** A character is one however many
-  bytes it has, and each maximal subpart of bytes that are no UTF-8 is one. A text of no more bytes
-  than the limit is not counted, one of more than four times it is refused unread, and one between
-  is counted no further than the limit needs. The memory behind a text faults, so a text refused by
+- **A parser refuses by rule and byte index, and the rules are the hub's**: the text's length is
+  judged first against the input ceiling of 8,192 code points, as given; then a byte that is no
+  UTF-8, at the first of them; then the form, once; then the value's length, in code points, min
+  then max; then each character. `MaxLength` of 0 is the default, 256. The lengths, the options
+  that make no parser, the value a refusal carries and the index into it are held by the suite and
+  by `TestParse`, `TestParserOptions` and `TestAnIncoherentProfileIsRefused`.
+- **The ceiling is a limit, and no length option moves it.** A text over 8,192 code points is a
+  `*LimitError`: `Limit` `INPUT_LENGTH`, `Bound` 8192 and the byte `Index` of the 8,193rd code
+  point, and nothing of the text. It is neither a `*SyntaxError` nor a `*ConstraintError`
+  (`TestTheInputCeilingIsOfTheTextAsItIsGiven`, `TestALimitErrorHoldsNothingOfTheText`). The hub's
+  README must list exactly that one limit, with that figure (`TestHub`).
+- **A length is in code points, and counts only where it must.** `MinLength` and `MaxLength` count
+  the value, which the form makes, and never the text (`TestALengthIsOfTheValue`). A character is
+  one however many bytes it has, and each maximal subpart of bytes that are no UTF-8 is one, which
+  only the ceiling counts, since bytes that are no UTF-8 have no value. A text of no more bytes than
+  the ceiling is not counted, one of more than four times it is refused unread, and one between is
+  counted no further than the ceiling needs. The memory behind a text faults, so a text refused by
   its size and a count that runs on both fail where they read
-  (`TestNoTextThatTheLengthRefusesBySizeIsRead`, `TestALengthIsCountedNoFurtherThanTheLimitNeeds`),
-  and a read of a text refused at its place reads no further than the place
-  (`TestAQuestionReadsOnlyWhatItNeeds`). The limits are held at, one under and one over with
-  characters of one to four bytes and with subparts such as `E2 82` and `F0 9F 98`
-  (`TestALengthIsInCodePoints`).
+  (`TestNoTextThatTheInputCeilingRefusesBySizeIsRead`,
+  `TestTheInputCeilingIsCountedNoFurtherThanItNeeds`), and a read of a text refused at its place
+  reads no further than the place (`TestAQuestionReadsOnlyWhatItNeeds`). The limits are held at, one
+  under and one over with characters of one to four bytes (`TestALengthIsInCodePoints`). The
+  ceiling's worst case, a letter and 8,191 marks in descending runs under every form, is timed by
+  `BenchmarkParseAtTheCeiling`, and its figures are the README's.
 - **A refusal holds no character of the text.** A `SyntaxError` is a rule, an index and whether the
   index is into the text in the profile's form (`InForm`), and no text: its message is compared
   whole, and neither `%v`, `%+v`, `%#v` nor `json.Marshal` of an error prints a character of the
   text (`TestARefusalHoldsNoCharacterOfTheText`), and a refusal at a character beyond ASCII, at
-  bytes that are no UTF-8 and for a length holds none written or escaped
+  bytes that are no UTF-8, for a length and for a limit holds none written or escaped
   (`TestNoRefusalHoldsACharacterOfTheTextWrittenOrEscaped`). A `Violation`, which a question
   answers, holds the code point it found and prints none. Whether a refusal may hold the value is
   the owner's to decide, and the family rule holds until he does.
