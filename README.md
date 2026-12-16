@@ -245,8 +245,8 @@ again and compares. `CLAUDE.md` lists the steps of a change.
 
 ## Issues and contributions
 
-Every port of the project answers the same questions, and the same version number means the same
-answers in each, but for the
+Every port of the project answers the same questions, and the ports agree on `MAJOR.MINOR`, and the
+patch is each port's own: every port at one `MAJOR.MINOR` gives the same answers, but for the
 [differences the hub lists](https://github.com/ltr8-io/ltr8-unicode-identifier/blob/main/docs/differences.md).
 
 A problem with this library, or with the project, is reported at the hub's
