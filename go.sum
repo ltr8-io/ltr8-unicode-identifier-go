@@ -1,4 +1,4 @@
 golang.org/x/text v0.45.0 h1:cld7bVBlRl50y3P0xk8sJHwwJGrV9w1Nl2dBJV9SHvs=
 golang.org/x/text v0.45.0/go.mod h1:HyjXI45nxFL2/k49Jgo8aVuS9htpab6JRFtRaNntmaU=
-ltr8.io/unicode-units v1.0.0 h1:/H7eqpVGnSAnuAYXM64HCh51RNnylMNsD9e3w98D9OI=
-ltr8.io/unicode-units v1.0.0/go.mod h1:jqDkoXV6BUbhTbj5ciNHfE4sCmvDEctu57iEHki8mqk=
+ltr8.io/unicode-units v1.0.1 h1:c4zPIZ91rD7ZgqLRnqUgm0oAMExfI03mbNy2eMIhNJI=
+ltr8.io/unicode-units v1.0.1/go.mod h1:jqDkoXV6BUbhTbj5ciNHfE4sCmvDEctu57iEHki8mqk=

@@ -170,7 +170,7 @@ func TestThePublicSurface(t *testing.T) {
 
 // A library's runtime dependencies are of the ltr8 family alone, but for golang.org/x/text, which
 // the standard library has no normalization for: no source imports another module, go.mod requires
-// ltr8-unicode-units v1.0.0 and that one and nothing else, and no source imports the second but
+// ltr8-unicode-units v1.0.1 and that one and nothing else, and no source imports the second but
 // for its normalization.
 func TestTheDependenciesAreTheFamilyAndNormalization(t *testing.T) {
 	fset := token.NewFileSet()
@@ -221,10 +221,10 @@ func TestTheDependenciesAreTheFamilyAndNormalization(t *testing.T) {
 			t.Errorf("go.mod replaces: %s", line)
 		}
 	}
-	// golang.org/x/text is the one version that go.sum holds; ltr8-unicode-units is at its first.
+	// golang.org/x/text may be at any version; ltr8-unicode-units is pinned at v1.0.1.
 	if len(requires) != 2 || !strings.HasPrefix(requires[0], "golang.org/x/text v") ||
-		requires[1] != "ltr8.io/unicode-units v1.0.0" {
-		t.Errorf("go.mod requires %q, want golang.org/x/text and ltr8.io/unicode-units v1.0.0:\n%s", requires, mod)
+		requires[1] != "ltr8.io/unicode-units v1.0.1" {
+		t.Errorf("go.mod requires %q, want golang.org/x/text and ltr8.io/unicode-units v1.0.1:\n%s", requires, mod)
 	}
 	if !strings.Contains(string(mod), "\ngo 1.26.0\n") {
 		t.Errorf("go.mod does not name the oldest Go that the library needs, 1.26.0:\n%s", mod)

@@ -42,7 +42,8 @@ Six rules are the project's:
   the hub, when its fix is released in every port it names. No issue is opened here, and no pull
   request is taken from outside the project (`CONTRIBUTING.md`).
 - **The `MAJOR.MINOR` is the project's**, the same in every port, and the patch is this port's own.
-  No file here holds a version: a Go module's version is its tag, and the owner agrees one first.
+  No file of the build holds this module's version: a Go module's version is its tag, and the owner
+  agrees one first.
 - **What turns on Unicode follows the Go that builds the program**, and no version is fixed.
 
 ## Build
@@ -122,7 +123,7 @@ is ready itself. The steps are the standards' `docs/port-setup.md`, Go, Release,
 ## Conventions
 
 - Go 1.26.0, and two dependencies, which `go.sum` pins
-  (`TestTheDependenciesAreTheFamilyAndNormalization`). `ltr8.io/unicode-units` v1.0.0, of the ltr8
+  (`TestTheDependenciesAreTheFamilyAndNormalization`). `ltr8.io/unicode-units` v1.0.1, of the ltr8
   family, counts the input ceiling and the value's lengths in code points and finds where a text is
   no UTF-8; only
   `parser.go` imports it. `golang.org/x/text`, for the forms alone, is the one outside the family,
