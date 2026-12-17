@@ -3,12 +3,12 @@
 What each version of `ltr8.io/unicode-identifier` changed. Its `MAJOR.MINOR` is the project's, the
 same in every port; its patch is this port's own.
 
-## Unreleased
+## 1.1.0 - 2026-12-17
 
 The first release. It answers the identifier properties of UAX #31, the normalization forms of
 UAX #15, and the profiles, skeletons, restriction levels and collisions of UTS #39, and reads an
 identifier with a parser that refuses a text with a rule and an index. The module requires
-`ltr8.io/unicode-units` v1.0.0, of the ltr8 family, which counts a length, and
+`ltr8.io/unicode-units` v1.0.1, of the ltr8 family, which counts a length, and
 `golang.org/x/text`, for the forms.
 
 The parser:
