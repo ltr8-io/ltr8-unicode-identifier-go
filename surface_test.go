@@ -221,7 +221,7 @@ func TestTheDependenciesAreTheFamilyAndNormalization(t *testing.T) {
 			t.Errorf("go.mod replaces: %s", line)
 		}
 	}
-	// golang.org/x/text is the one version that go.sum holds; ltr8-unicode-units is at its first.
+	// golang.org/x/text may be at any version; ltr8-unicode-units is pinned at v1.0.1.
 	if len(requires) != 2 || !strings.HasPrefix(requires[0], "golang.org/x/text v") ||
 		requires[1] != "ltr8.io/unicode-units v1.0.1" {
 		t.Errorf("go.mod requires %q, want golang.org/x/text and ltr8.io/unicode-units v1.0.1:\n%s", requires, mod)
