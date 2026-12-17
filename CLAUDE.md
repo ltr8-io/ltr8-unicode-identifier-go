@@ -100,11 +100,9 @@ to the head commit: `gh run list --commit "$(git rev-parse HEAD)"`.
 
 A release waits for the owner's word. **A tag `vX.Y.Z` is the release**: there is no registry to
 hold it for a review, and Go's module proxy keeps for good the first copy it is asked for. So no tag
-is made here before that word, and **nothing asks the proxy or pkg.go.dev for this module or any
-other of the family**: `GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` is set in every command, and stays
-until the first release. Only `golang.org/x/text` is fetched from the proxy. A Go port is tagged
-with a minor or major version only when every port of the project is ready, and with a patch when it
-is ready itself. The steps are the standards' `docs/port-setup.md`, Go, Release, and here:
+is made here before that word. A Go port is tagged with a minor or major version only when every
+port of the project is ready, and with a patch when it is ready itself. The steps are the standards'
+`docs/port-setup.md`, Go, Release, and here:
 
 1. A change gives `CHANGELOG.md`'s section its version and the day, and takes "Nothing is released"
    from the README, putting the `go get` line in its place. No file of the build changes: `go.mod`
@@ -117,8 +115,7 @@ is ready itself. The steps are the standards' `docs/port-setup.md`, Go, Release,
 4. The owner pushes the tag `v<version>`, which is the release. There is no `release.yml`, since a
    workflow on a tag comes after it is public. A tag is never moved or used again.
 5. After it, the proxy is asked once, which lists the version and brings it to pkg.go.dev:
-   `GOPROXY=proxy.golang.org go list -m ltr8.io/unicode-identifier@v<version>`. `GOPRIVATE` is
-   then taken from the CI and this file.
+   `GOPROXY=proxy.golang.org go list -m ltr8.io/unicode-identifier@v<version>`.
 
 ## Conventions
 
