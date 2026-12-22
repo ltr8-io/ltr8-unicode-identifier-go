@@ -107,7 +107,7 @@ port of the project is ready, and with a patch when it is ready itself. The step
 1. A change gives `CHANGELOG.md`'s section its version and the day, and takes "Nothing is released"
    from the README, putting the `go get` line in its place. No file of the build changes: `go.mod`
    has no version, and no field for a home page, which the README names
-   (`https://ltr8.io/unicode-identifier/go/`). What is wrong in it cannot be mended after the tag.
+   (`https://ltr8.io/unicode-identifier/go`). What is wrong in it cannot be mended after the tag.
 2. CI is green for that change's commit on `main`, matched by SHA, and that commit is the one
    tagged.
 3. `ltr8.io` serves the `go-import` tag for `ltr8.io/unicode-identifier`, and this port's

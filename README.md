@@ -9,7 +9,7 @@ identifier with a parser, and tells a caller why and where a text is refused.
 It is the Go port of the ltr8-unicode-identifier project, one library in several languages, whose
 hub is [ltr8-io/ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier). The
 documentation of the ltr8 libraries is published at https://ltr8.io, and this port's page is
-https://ltr8.io/unicode-identifier/go/.
+https://ltr8.io/unicode-identifier/go.
 
 ```go
 import identifier "ltr8.io/unicode-identifier"
