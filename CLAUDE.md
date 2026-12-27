@@ -2,16 +2,18 @@
 
 A Go package, `identifier`, that answers the identifier properties of UAX #31, the normalization
 forms of UAX #15, and the profiles, skeletons, restriction levels and collisions of UTS #39, and
-reads an identifier with a parser that refuses with a rule and a byte index.
+reads and writes an identifier with a format that refuses with a rule and a byte index.
 
 `props.go` is the properties, asked of the Go's own `unicode` tables where it has them and of a
-table where it has not (`scripts.go`, the scripts and their extensions; `joiner.go`, the contexts
-of a joiner). `normalize.go` is the forms: `golang.org/x/text/unicode/norm`'s, and the library's
-own where a run of marks passes 30. `profile.go` and `parser.go` are the profile and the parser,
-`security.go` the mechanisms of UTS #39, `errors.go` the refusals, `text.go` the text form of each
-named value, and `version.go` the versions of Unicode and the `Unicode` of each. The tables are
-generated: `internal/gen` writes every `tables_*.go` from the hub's `ucd/` directory, and CI writes
-them again and compares. No table is edited by hand.
+table where it has not (`scripts.go`, the scripts and their extensions; `joiner.go`, the contexts of
+a joiner). `normalize.go` is the forms: `golang.org/x/text/unicode/norm`'s, and the library's own
+where a run of marks passes 30. `profile.go` is the profile, `format.go` the options, the `Format`,
+its reads and its write and the two refusal interfaces, and `scan.go` the limits a text is judged by
+before its form, over a `string` or a `[]byte` alike. `security.go` is the mechanisms of UTS #39,
+`errors.go` the library's errors, `text.go` the text form of each named value, and `version.go` the
+versions of Unicode and the `Unicode` of each. The tables are generated: `internal/gen` writes every
+`tables_*.go` from the hub's `ucd/` directory, and CI writes them again and compares. No table is
+edited by hand.
 
 `README.md` is the account a consumer reads.
 
@@ -22,7 +24,7 @@ holds what every port shares:
 
 - the issues, for every port: this repository takes none and keeps no list of outstanding work;
 - `ucd/` - the Unicode data files that the tables here are generated from;
-- `conformance/` - the stated cases of a parser, and the comparison of the ports' answers;
+- `conformance/` - the stated cases of a read, and the comparison of the ports' answers;
 - `docs/answers.md`, `docs/parser.md` - what each question answers, and what a parser refuses;
 - `docs/surface.md` - each question's name in each language;
 - `docs/differences.md` - the differences that are deliberate;
@@ -33,10 +35,11 @@ Six rules are the project's:
 - **No port is the reference.** Where two ports differ is settled by UAX #31, UAX #15 and UTS #39,
   and never by what another port answers. What the hub does not answer is asked there.
 - **The value's type is the host's, where it has one**: a text is a `string`, a code point a
-  `rune`. What no host type holds is the library's own: `Profile`, `Parser`, `Unicode`.
+  `rune`. What no host type holds is the library's own: `Profile`, `Format`, `Unicode`.
 - **A read refuses with a typed error** that carries a stable rule and an index: `*SyntaxError`,
-  `*ConstraintError`. They are the contract between ports; the message is this port's own. Both
-  are a `ParserError`, which only they implement (`TestARefusalIsAParserError`).
+  `*ConstraintError`, `*LimitError`, or the caller's own, which a `ReadRefusal` makes. They are the
+  contract between ports; the message is this port's own. The library's are a `ParserError`, which
+  only they implement (`TestARefusalIsAParserError`).
 - **A change starts from an issue at the hub**, which a commit and a pull request name as
   `Refs ltr8-io/ltr8-unicode-identifier#N` and never close: an issue that names ports is closed at
   the hub, when its fix is released in every port it names. No issue is opened here, and no pull
@@ -122,10 +125,9 @@ port of the project is ready, and with a patch when it is ready itself. The step
 - Go 1.26.0, and two dependencies, which `go.sum` pins
   (`TestTheDependenciesAreTheFamilyAndNormalization`). `ltr8.io/unicode-units` v1.0.1, of the ltr8
   family, counts the input ceiling and the value's lengths in code points and finds where a text is
-  no UTF-8; only
-  `parser.go` imports it. `golang.org/x/text`, for the forms alone, is the one outside the family,
-  which the standards' `docs/unicode-identifier-ports.md` allows. No `unsafe` and no `reflect`
-  outside the tests.
+  no UTF-8; only `scan.go` imports it. `golang.org/x/text`, for the forms alone, is the one outside
+  the family, which the standards' `docs/unicode-identifier-ports.md` allows. No `unsafe` and no
+  `reflect` outside the tests.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
   "no longer". A doc comment of the public surface is the one place a comment says what.
 - A behaviour is pinned by a test that asserts results exactly, and a message is compared whole.
@@ -148,14 +150,19 @@ Each is easy to break silently; the test that holds it is named.
 
 - **Every case of the hub's suite runs and passes**, but the 39 of a lone surrogate, which a Go
   string cannot hold, and on a Go of Unicode 15.0 the 107 of a joiner, which no `XID_Continue` of
-  15.0 admits (`TestHub`). The port declares that it lacks `lone_surrogates`, and `joiners` on
-  1.26. It has `octets` and runs those 257 by `Parse(string(octets))`, and runs the 3 of a
-  `max_length` of 0 as the hub's Allowed differences say: a parser of the default length that
-  reads 256 bytes and refuses 257. The counts are asserted, by family, by format and in all, and
-  against the hub's README; the suite is at its pin (`TestTheSuiteIsAtItsPin`); a suite that is
-  not there fails, and `hubDirectory` never skips (`TestAMissingSuiteFails`). `suite_test.go` reads
-  a hub's suite and knows nothing of identifiers, so that another port copies it, and its own
-  tests are `TestTextValues`.
+  15.0 admits (`TestHub`). The port declares that it lacks `lone_surrogates`, and `joiners` on 1.26.
+  It has `octets` and runs those 296 by every read, `ParseBytes` among them. A `max_length` of 0 is
+  a length set, which a format refuses, so the 4 cases that state one run as the refusals they are,
+  and the hub's Allowed differences do not apply to this port. Every case is asked of every read of
+  `Standard`, where it has no option, and of a format of its options: of the text, of a range of a
+  larger text, whose index counts from the larger text's start, and of a range of octets, by each
+  read, its quiet form, the value function and the check, and of the text as given and its write;
+  and an accepted case's identifier is written and read back as itself, or refused by both for a run
+  of marks its form lengthened, which 66 cases are. The counts are asserted, by family, by format
+  and in all, and against the hub's README; the suite is at its pin (`TestTheSuiteIsAtItsPin`); a
+  suite that is not there fails, and `hubDirectory` never skips (`TestAMissingSuiteFails`).
+  `suite_test.go` reads a hub's suite and knows nothing of identifiers, so that another port copies
+  it, and its own tests are `TestTextValues`.
 - **The reader fails what is wrong**: a planted wrong answer of each member a case can state, and
   each fault of the suite's shape, fail it through the function that runs the suite
   (`TestAPlantedWrongAnswerFailsTheReader`, `TestAPlantedFaultOfTheSuiteFailsTheReader`).
@@ -198,19 +205,45 @@ Each is easy to break silently; the test that holds it is named.
 - **The levels and scripts of UTS #39 are held on a text of each**: the covering scripts of Han,
   Latin and Armenian included (`TestRestrictionLevelsAndScriptsOfKnownTexts`).
 - **The zero values answer as the host does**: a scope that was never made is of the host's Unicode,
-  and a parser of the default length is the zero parser
-  (`TestTheZeroValuesAnswerAsTheHostDoes`). A refusal for its length names the bound it broke
-  (`TestAConstraintNamesItsBound`), and `IdentifierEnd` takes a medial character only before a
-  Continue one (`TestIdentifierEndStopsBeforeAMedialThatNothingFollows`).
+  and a format of the default length answers as `Standard` (`TestTheZeroValuesAnswerAsTheHostDoes`).
+  A refusal for its length names the bound it broke (`TestAConstraintNamesItsBound`), and
+  `IdentifierEnd` takes a medial character only before a Continue one
+  (`TestIdentifierEndStopsBeforeAMedialThatNothingFollows`).
 - **ASCII_CASEFOLD folds A to Z and nothing else**, and says so of each letter
   (`TestAsciiCasefoldIsAskedOfEveryLetter`).
-- **A parser refuses by rule and byte index, and the rules are the hub's**: the text's length is
+- **A format refuses by rule and byte index, and the rules are the hub's**: the text's length is
   judged first against the input ceiling of 8,192 code points, as given; then a byte that is no
-  UTF-8, at the first of them; then more than 30 marks in a row, as given; then the form, once;
-  then the value's length, in code points, min then max; then each character. `MaxLength` of 0 is
-  the default, 256. The lengths, the options that make no parser, and the index into the text are
-  held by the suite and by `TestParse`, `TestParserOptions` and
-  `TestAnIncoherentProfileIsRefused`.
+  UTF-8, at the first of them; then more than 30 marks in a row, as given; then the form, once; then
+  the value's length, in code points, min then max; then each character. `MaxLength` is 256 where it
+  is nil, and 1 to 2,048 where it is set. The lengths, the options that make no format, each message
+  compared whole, and the index into the text are held by the suite and by `TestParse`,
+  `TestFormatOptions` and `TestAnIncoherentProfileIsRefused`. The `*Format` beside an error is nil,
+  and the zero `Format` panics in every method, naming `NewFormat`
+  (`TestTheZeroValuesAnswerAsTheHostDoes`). A format keeps none of the caller's pointers, and one
+  made again from its accessors reads and writes as it does (`TestFormatOptions`,
+  `TestTheAccessorsMakeTheFormatAgain`); any number of goroutines share one
+  (`TestAFormatIsSharedByGoroutines`).
+- **Every read has three forms, which agree**: a whole `string`, a range of one, and a range of a
+  `[]byte`, each with its quiet form and its check, and the value function's three; an index is into
+  the text given, a range out of it panics, and a range is read where it stands
+  (`TestARangeIsReadWhereItStands`, `TestAValueFunctionIsHandedTheTextAndTheRange`, `FuzzRead`). A
+  read of octets judges the limits where the octets are, and copies a range that passes them once
+  (`TestAReadOfOctetsCopiesTheRangeOnce`); one past the ceiling reads no more of the array than a
+  read of a string does (`TestNoTextThatTheInputCeilingRefusesBySizeIsRead`).
+- **A caller's refusal is handed what the README says, and its error is returned unwrapped**: a
+  read's the very string it was given, the same memory, the range, an index from the text's start,
+  the value the form made where it changed the text and the index in it, a length's count and bound,
+  and a limit's figure and place; a write's the caller's own string, and no text for a length
+  (`TestACallersRefusalIsHandedWhatItSays`, `TestARefusalIsHandedTheVeryText`). No quiet read, check
+  or successful call calls one (`TestTheQuietReadsCallNoRefusal`), and one that answers nil panics,
+  as a nil value function does (`TestARefusalThatAnswersNilPanics`).
+- **The write rule**: `AppendString` writes a text where `ParseString` reads it, which reads back as
+  the same text and the same identifier, and refuses it alike, the destination left as it was to its
+  capacity (`TestTheWriteRule`). The one exception is an identifier whose form lengthened a run of
+  marks past 30, which a read and a write both refuse (`TestTheWriteRulesOneException`).
+- **A field binds by its type**: a string has two reads of each shape, the identifier's and the
+  text's, and one write, and a caller's own type binds through the value function
+  (`TestAFieldBindsByShape`, `TestACallersTypeBindsThroughTheValueFunction`, in `tie/`).
 - **The ceiling is a limit, and no length option moves it.** A text over 8,192 code points is a
   `*LimitError`: `Limit` `INPUT_LENGTH`, `Bound` 8192 and the byte `Index` of the 8,193rd code
   point, and nothing of the text. It is neither a `*SyntaxError` nor a `*ConstraintError`
@@ -240,7 +273,7 @@ Each is easy to break silently; the test that holds it is named.
   reads no further than the place (`TestAQuestionReadsOnlyWhatItNeeds`). The limits are held at, one
   under and one over with characters of one to four bytes (`TestALengthIsInCodePoints`). The
   ceiling's worst case is timed under every form by `BenchmarkParseAtTheCeiling`: U+1F82 and 30
-  of U+0344 again and again, which is the longest run of non-starters that a parser puts in order,
+  of U+0344 again and again, which is the longest run of non-starters that a format puts in order,
   U+FDFA, and "a" and U+1FAF. A letter and 8,191 marks in descending runs is refused for its run,
   at the first mark, and `BenchmarkParseOfARunOfMarksRefused` times that. A text that the form
   changed and that is refused for a character is the dearest refusal, whose index is found by
@@ -255,13 +288,13 @@ Each is easy to break silently; the test that holds it is named.
   and no value: its message is compared whole, and neither `%v`, `%+v`, `%#v` nor `json.Marshal` of
   an error prints a character of the text (`TestARefusalHoldsNoCharacterOfTheText`), and a refusal
   at a character beyond ASCII, at bytes that are no UTF-8, for a length and for a limit holds none
-  written or escaped
-  (`TestNoRefusalHoldsACharacterOfTheTextWrittenOrEscaped`). A `Violation`, which a question
-  answers, holds the code point it found and prints none. A refusal holds the value in no field
-  (the owner, 2026-12-17, ltr8-io/ltr8-unicode-identifier#58).
-- **A refusal's index is into the text the caller passed**, in bytes, and where the form changed
-  the text it is the start of the character written whose form holds the one refused: `writtenIndex`
-  of `written.go`, which the Java's `WrittenIndex` is. It bisects the code point boundaries by the
+  written or escaped (`TestNoRefusalHoldsACharacterOfTheTextWrittenOrEscaped`). A `Violation`, which
+  a question answers, holds the code point it found and prints none. A refusal of the library's
+  holds the value in no field (the owner, 2026-12-17, ltr8-io/ltr8-unicode-identifier#58); a
+  caller's own is handed it, beside the text.
+- **A refusal's index is into the text the caller passed**, in bytes, and where the form changed the
+  text it is the start of the character written whose form holds the one refused: `writtenIndex` of
+  `written.go`, which the Java's `WrittenIndex` is. It bisects the code point boundaries by the
   length of each prefix's form, on two properties of the forms that
   `TestTheFormsOfPrefixesAreWhatTheBisectionAssumes` holds over every form: a prefix whose form is
   the value's ends a segment, and a prefix's form is at most `shrink` (4) bytes longer than a later
@@ -271,9 +304,10 @@ Each is easy to break silently; the test that holds it is named.
   form (`TestTheLongestValueIsRefusedAtItsLastCharacter`), to a run the form makes as one
   (`TestALongRunTheFormMakesAsOneIsAnsweredByItsStart`), to the scan of every prefix over random
   texts (`TestARandomTextIsRefusedWhereTheScanOfEveryPrefixRefusesIt`), to O(log n) prefixes in the
-  form (`TestALongTextIsRefusedWithLogarithmicallyManyPrefixesInTheForm`), and to holding nothing
-  of the text (`TestARefusalOfAChangedTextHoldsNothingOfIt`). A caller that wants the value makes
-  it with `Normalization().Apply` and `Profile.Violation`.
+  form (`TestALongTextIsRefusedWithLogarithmicallyManyPrefixesInTheForm`), and to holding nothing of
+  the text (`TestARefusalOfAChangedTextHoldsNothingOfIt`). A caller that wants the value gives the
+  format a `ReadRefusal`, whose `Syntax` is handed it, or makes it with `Normalization().Apply` and
+  `Profile.Violation`.
 - **`Adds` answers the medial characters too**, and a profile's sets are canonical: two profiles of
   the same sets are `==` whatever order and repeats they were declared with, and the zero profile
   is the plain one (`TestAddsHoldsTheMedialCharacters`, `TestProfilesOfTheSameSetsAreEqual`).
@@ -312,12 +346,13 @@ Each is easy to break silently; the test that holds it is named.
   that decoding into a field that holds one changes no other, and a scope keeps the version it was
   made of. The zero `Unicode` is the Unicode of 15.0, and the zero `ConfusableScope` is of the
   host's (`TestDecodingIntoAUnicodeChangesNoOther`, run with `-race`).
-- **A question allocates nothing where it can**: a read, a refusal and a judgement of a text in its
-  form allocate none, a refusal of a text in its form is one allocation, one of a text that the form
-  changed puts O(log n) prefixes in the form to find its index (and `Valid`, and a refusal for a
-  length or an empty value, put none), and a text that is kept holds no more than its size
-  (`TestAReadOfATextInItsFormAllocatesNothing`, `TestARefusalOfATextInItsFormIsOneAllocation`,
-  `TestATextThatIsKeptHoldsNoMoreThanItsSize`).
+- **A question allocates nothing where it can**: a read of every form but octets, a quiet read, a
+  check, a write into a buffer that holds it, a refusal through a caller's refusal that answers a
+  held error, and a judgement of a text in its form allocate none, a refusal of a text in its form
+  is one allocation, one of a text that the form changed puts O(log n) prefixes in the form to find
+  its index (and `Valid`, and a refusal for a length or an empty value, put none), and a text that
+  is kept holds no more than its size (`TestAReadOfATextInItsFormAllocatesNothing`,
+  `TestARefusalOfATextInItsFormIsOneAllocation`, `TestATextThatIsKeptHoldsNoMoreThanItsSize`).
 - **No question costs more than its text**: each is asked of the text that should cost it the most,
   at two sizes, and allocates bytes that are a multiple of the text's, and a number of allocations
   that is in line with its length (`TestNoQuestionCostsMoreThanItsText`). The texts include the runs
@@ -337,7 +372,7 @@ Each is easy to break silently; the test that holds it is named.
   is stable and a skeleton that is in NFD (`FuzzRead`), and a length against a count of code points
   that is Table 3-7 written out in the test (`TestCodePointsOfTheFuzzOracle`).
 - **The surface is what the hub lists** (`TestThePublicSurface`), the examples are run
-  (`ExampleParser_Parse` and the others), and the dependencies are the family's units library and
+  (`ExampleFormat_Parse` and the others), and the dependencies are the family's units library and
   the normalization (`TestTheDependenciesAreTheFamilyAndNormalization`).
 - **The repository is tidy**: no control character, lines within 100 columns, and every test named
   here exists (`TestNoLiteralControlCharacters`, `TestLinesAreWithin100Columns`,

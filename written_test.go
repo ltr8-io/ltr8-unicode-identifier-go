@@ -67,13 +67,17 @@ var refusedTexts = []refusedText{
 	{NFKCCasefold, "\u00AD\u00AD", RuleEmpty, 0, "", 0},
 }
 
-func parserOf(t testing.TB, o ProfileOptions, max int) Parser {
+func parserOf(t testing.TB, o ProfileOptions, max int64) *Format {
 	t.Helper()
 	profile, err := NewProfile(o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	parser, err := NewParser(profile, ParserOptions{MaxLength: max})
+	var greatest *int64 // 0 is the default.
+	if max > 0 {
+		greatest = new(max)
+	}
+	parser, err := NewFormat(Options{Profile: profile, MaxLength: greatest})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +93,7 @@ func violationOf(p Profile, text string) Violation {
 	return v
 }
 
-func syntaxOf(t testing.TB, parser Parser, text string) *SyntaxError {
+func syntaxOf(t testing.TB, parser *Format, text string) *SyntaxError {
 	t.Helper()
 	_, err := parser.Parse(text)
 	var se *SyntaxError
@@ -114,7 +118,7 @@ func TestARefusalInTheFormIsAtTheCharacterWrittenThatItCameFrom(t *testing.T) {
 		if parser.Valid(r.text) {
 			t.Errorf("%v of %+q is valid", r.form, r.text)
 		}
-		// The refusal without a parser: the profile's own violation of the value, which is what
+		// The refusal without a format: the profile's own violation of the value, which is what
 		// the index is found from.
 		if r.rule != RuleEmpty {
 			v := violationOf(parser.Profile(), value)
@@ -132,7 +136,7 @@ func TestARefusalInTheFormIsAtTheCharacterWrittenThatItCameFrom(t *testing.T) {
 	}
 }
 
-// The longest value a parser reads, refused at its last character, which a scan of every prefix
+// The longest value a format reads, refused at its last character, which a scan of every prefix
 // puts in the form 2,048 times. Every form changes the text: each composes A and U+030A,
 // decomposes U+00C5 or folds A; the forms that decompose are given U+00C5 alone, which each makes
 // two.
@@ -157,7 +161,7 @@ func TestTheLongestValueIsRefusedAtItsLastCharacter(t *testing.T) {
 	}
 }
 
-// A run that the form reorders or composes as one is answered by its start, the longest a parser
+// A run that the form reorders or composes as one is answered by its start, the longest a format
 // puts in a form, of 30 marks, included. U+0338 is reordered before every U+0301 and composes =
 // into U+2260; and a profile that excludes U+0301 refuses the first of them once U+0323, of a lower
 // class, is reordered before them all.

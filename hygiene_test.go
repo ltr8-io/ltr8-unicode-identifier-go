@@ -100,6 +100,8 @@ func TestEveryTestThatClaudeMdNamesExists(t *testing.T) {
 		t.Fatal(err)
 	}
 	more, _ := filepath.Glob("internal/*/*_test.go")
+	tie, _ := filepath.Glob("tie/*_test.go")
+	more = append(more, tie...)
 	for _, name := range append(matches, more...) {
 		raw, err := os.ReadFile(name)
 		if err != nil {

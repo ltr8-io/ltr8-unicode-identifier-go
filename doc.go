@@ -1,19 +1,21 @@
 // Package identifier answers what an identifier is, and whether two look alike: the identifier
 // characters of UAX #31, the normalization forms of UAX #15, and the profiles, skeletons,
-// restriction levels and collisions of UTS #39. It reads an identifier with a parser.
+// restriction levels and collisions of UTS #39. It reads and writes an identifier with a format.
 //
-// # A profile and a parser
+// # A profile and a format
 //
 // A [Profile] says what an identifier is: Start, Continue characters and medial ones between them,
 // each set made of a base ([XID], [ID], [ASCII] or [NoBase]), what the profile adds and what it
 // excludes, and the form that an identifier is in. [NewProfile] refuses a profile that admits
 // nothing or is ambiguous with a [*ProfileError]. The zero Profile is the plain one: XID, no
-// addition and NFC. A [Parser] holds a profile to a length of the value, which is the text in the
-// profile's form, 256 code points by default and 2,048 at most, and a text to an input ceiling of
-// 8,192 code points and to 30 marks in a row, which no option moves. [Parser.Parse] answers the
-// identifier a text is, in the profile's form, or refuses it with a [*SyntaxError], which holds a
-// rule and an index, a [*ConstraintError] for the value's length, or a [*LimitError] for a text
-// over the ceiling or with a longer run of marks.
+// addition and NFC. A [Format], from [NewFormat] or [Standard], holds a profile to a length of the
+// value, which is the text in the profile's form, 256 code points by default and 2,048 at most,
+// and a text to an input ceiling of 8,192 code points and to 30 marks in a row, which no option
+// moves. [Format.Parse] answers the identifier a text is, in the profile's form, or refuses it
+// with a [*SyntaxError], which holds a rule and an index, a [*ConstraintError] for the value's
+// length, or a [*LimitError] for a text over the ceiling or with a longer run of marks; a caller
+// that gives the format a [ReadRefusal] makes the error itself. [Format.ParseString] answers the
+// text as it was given, and [Format.AppendString] writes it.
 //
 // A refusal holds no character of the text it refuses, in a message, a field or a printed or
 // encoded form. The index of a refusal is into the text the caller passed, where the form changed
@@ -36,7 +38,7 @@
 //
 // # Costs
 //
-// A parser reads at most 2,048 code points, which are at most 8,192 bytes. The other questions
+// A format reads at most 8,192 code points, which are at most 32,768 bytes. The other questions
 // take a text of any size and cost time in line with it, and memory that is a multiple of its
 // bytes: the README gives both for the dearest texts.
 package identifier

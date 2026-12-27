@@ -183,7 +183,7 @@ func TestAMedialAtTheEndIsNamed(t *testing.T) {
 // character that decoding the byte gives.
 func TestAByteOfNoUTF8IsNoCharacterOfAProfileThatAddsU_FFFD(t *testing.T) {
 	p := profileOf(t, identifier.ProfileOptions{StartAdd: "\ufffd", ContinueAdd: "\ufffd"})
-	parser, err := identifier.NewParser(p, identifier.ParserOptions{})
+	parser, err := identifier.NewFormat(identifier.Options{Profile: p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func TestAByteOfNoUTF8IsNoCharacterOfAProfileThatAddsU_FFFD(t *testing.T) {
 
 // The message of a refusal for a length says what it counts, whichever limit broke.
 func TestTheMessageOfALengthSaysWhatItCounts(t *testing.T) {
-	p, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MinLength: 3, MaxLength: 5})
+	p, err := identifier.NewFormat(identifier.Options{MinLength: new(int64(3)), MaxLength: new(int64(5))})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -17,13 +17,13 @@ import (
 func BenchmarkParse(b *testing.B) {
 	nfkc, _ := identifier.NewProfile(identifier.ProfileOptions{Normalization: identifier.NFKC})
 	nfkcCasefold, _ := identifier.NewProfile(identifier.ProfileOptions{Normalization: identifier.NFKCCasefold})
-	upper := identifier.ParserOptions{MaxLength: identifier.UpperMaxLength}
-	plain, _ := identifier.NewParser(identifier.Profile{}, upper)
-	compat, _ := identifier.NewParser(nfkc, upper)
-	folding, _ := identifier.NewParser(nfkcCasefold, upper)
+	upper := new(int64(identifier.UpperMaxLength))
+	plain, _ := identifier.NewFormat(identifier.Options{MaxLength: upper})
+	compat, _ := identifier.NewFormat(identifier.Options{Profile: nfkc, MaxLength: upper})
+	folding, _ := identifier.NewFormat(identifier.Options{Profile: nfkcCasefold, MaxLength: upper})
 	for _, c := range []struct {
 		name   string
-		parser identifier.Parser
+		parser *identifier.Format
 		text   string
 		reads  bool
 	}{
@@ -95,7 +95,7 @@ func markClasses(n int) []rune {
 }
 
 // descending is a letter and 8,191 marks in as many runs as there are marks given, each of one
-// mark and of the class below the one before: the order that a form has most to reorder. A parser
+// mark and of the class below the one before: the order that a form has most to reorder. A format
 // refuses it for its run of marks.
 func descending(marks []rune) string {
 	var b strings.Builder
@@ -122,14 +122,14 @@ func longestRuns() string {
 var forms = []identifier.Normalization{identifier.NFC, identifier.NFD, identifier.NFKC, identifier.NFKD,
 	identifier.NFKCCasefold, identifier.ASCIICasefold, identifier.NoNormalization}
 
-// atTheCeiling makes the parser of a form, whose greatest length is the upper bound.
-func atTheCeiling(b *testing.B, form identifier.Normalization) identifier.Parser {
+// atTheCeiling makes the format of a form, whose greatest length is the upper bound.
+func atTheCeiling(b *testing.B, form identifier.Normalization) *identifier.Format {
 	b.Helper()
 	profile, err := identifier.NewProfile(identifier.ProfileOptions{Normalization: form})
 	if err != nil {
 		b.Fatal(err)
 	}
-	parser, err := identifier.NewParser(profile, identifier.ParserOptions{MaxLength: identifier.UpperMaxLength})
+	parser, err := identifier.NewFormat(identifier.Options{Profile: profile, MaxLength: new(int64(identifier.UpperMaxLength))})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func atTheCeiling(b *testing.B, form identifier.Normalization) identifier.Parser
 
 // BenchmarkParseAtTheCeiling reads texts of the input ceiling, 8,192 code points, that no limit
 // refuses and that cost the most, under every form: U+1F82 and 30 of U+0344, again and again, whose
-// runs of marks are the longest that a parser puts in order; U+FDFA, 18 times as long in NFKC; a
+// runs of marks are the longest that a format puts in order; U+FDFA, 18 times as long in NFKC; a
 // letter and 8,191 of U+1FAF, the dearest under NFKC_CASEFOLD; and 8,192 letters of ASCII. The
 // value of each is over the greatest length, so the read is refused after the form has been put on
 // the text, which is the whole cost. The README states the times.
@@ -170,7 +170,7 @@ func BenchmarkParseAtTheCeiling(b *testing.B) {
 	}
 }
 
-// BenchmarkParseOfALongTextRefusedAtItsLastCharacter reads the dearest text that a parser refuses
+// BenchmarkParseOfALongTextRefusedAtItsLastCharacter reads the dearest text that a format refuses
 // for its characters and not its length: a value of the greatest length, 2,048 code points, refused
 // at the last of them, where the form changed the text, so that the index into the text is found by
 // putting O(log n) prefixes in the form. The texts are 2,047 of the jamo U+1112 U+1175 U+11A8,

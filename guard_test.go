@@ -3,6 +3,7 @@
 package identifier_test
 
 import (
+	"errors"
 	"fmt"
 	"runtime/debug"
 	"strings"
@@ -57,31 +58,40 @@ func TestNoTextThatTheInputCeilingRefusesBySizeIsRead(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		n       int
-		options identifier.ParserOptions
+		options identifier.Options
 	}{
-		{"past four times the ceiling", 4*inputCeilingOfTheHub + 1, identifier.ParserOptions{}},
-		{"far past the ceiling", 1 << 26, identifier.ParserOptions{}},
-		{"a greatest of the upper bound", 1 << 20, identifier.ParserOptions{MaxLength: 2048}},
-		{"a least set", 1 << 20, identifier.ParserOptions{MinLength: 8, MaxLength: 64}},
+		{"past four times the ceiling", 4*inputCeilingOfTheHub + 1, identifier.Options{}},
+		{"far past the ceiling", 1 << 26, identifier.Options{}},
+		{"a greatest of the upper bound", 1 << 20, identifier.Options{MaxLength: new(int64(2048))}},
+		{"a least set", 1 << 20, identifier.Options{MinLength: new(int64(8)), MaxLength: new(int64(64))}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			debug.SetPanicOnFault(true)
 			t.Cleanup(func() { debug.SetPanicOnFault(false) })
 			text := guardedText(t, strings.Repeat("a", inputCeilingOfTheHub), tc.n)
-			parser, err := identifier.NewParser(identifier.Profile{}, tc.options)
+			parser, err := identifier.NewFormat(tc.options)
 			must(t, err)
-			parsers := map[string]identifier.Parser{"the parser of options": parser}
-			if tc.options == (identifier.ParserOptions{}) {
-				parsers["the zero parser"] = identifier.Parser{}
+			parsers := map[string]*identifier.Format{"the format of options": parser}
+			if tc.options == (identifier.Options{}) {
+				parsers["Standard"] = identifier.Standard
 			}
 			for name, p := range parsers {
 				refuses(t, name, func() {
-					_, err := p.Parse(text)
-					if l, ok := err.(*identifier.LimitError); !ok || l.Limit != identifier.LimitInputLength ||
-						l.Bound != inputCeilingOfTheHub || l.Index != inputCeilingOfTheHub {
-						t.Errorf("%s: %v, want the limit INPUT_LENGTH at %d", name, err, inputCeilingOfTheHub)
+					octets := unsafe.Slice(unsafe.StringData(text), len(text))
+					for by, read := range map[string]func() (string, error){
+						"Parse":        func() (string, error) { return p.Parse(text) },
+						"ParseRange":   func() (string, error) { return p.ParseRange(text, 0, len(text)) },
+						"ParseBytes":   func() (string, error) { return p.ParseBytes(octets, 0, len(octets)) },
+						"ParseString":  func() (string, error) { return p.ParseString(text) },
+						"AppendString": func() (string, error) { out, err := p.AppendString(nil, text); return string(out), err },
+					} {
+						_, err := read()
+						if l, ok := err.(*identifier.LimitError); !ok || l.Limit != identifier.LimitInputLength ||
+							l.Bound != inputCeilingOfTheHub || l.Index != inputCeilingOfTheHub {
+							t.Errorf("%s %s: %v, want the limit INPUT_LENGTH at %d", name, by, err, inputCeilingOfTheHub)
+						}
 					}
-					if p.Valid(text) {
+					if p.Valid(text) || p.ValidBytes(octets, 0, len(octets)) || p.ValidRange(text, 0, len(text)) {
 						t.Errorf("%s: Valid", name)
 					}
 				})
@@ -103,7 +113,7 @@ func TestTheInputCeilingIsCountedNoFurtherThanItNeeds(t *testing.T) {
 			prefix := strings.Repeat(character, inputCeilingOfTheHub-1) + "aa"
 			index := len(prefix) - 1
 			text := guardedText(t, prefix, max(4*inputCeilingOfTheHub, len(prefix)))
-			parser, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{})
+			parser, err := identifier.NewFormat(identifier.Options{})
 			must(t, err)
 			refuses(t, "Parse", func() {
 				_, err := parser.Parse(text)
@@ -114,6 +124,18 @@ func TestTheInputCeilingIsCountedNoFurtherThanItNeeds(t *testing.T) {
 			refuses(t, "Valid", func() {
 				if parser.Valid(text) {
 					t.Error("Valid")
+				}
+			})
+			octets := unsafe.Slice(unsafe.StringData(text), len(text))
+			refuses(t, "ParseBytes", func() {
+				_, err := parser.ParseBytes(octets, 0, len(octets))
+				if l, ok := err.(*identifier.LimitError); !ok || l.Index != index {
+					t.Errorf("ParseBytes: %v, want the limit INPUT_LENGTH at %d", err, index)
+				}
+			})
+			refuses(t, "ValidBytes", func() {
+				if parser.ValidBytes(octets, 0, len(octets)) {
+					t.Error("ValidBytes")
 				}
 			})
 		})
@@ -154,5 +176,84 @@ func TestAQuestionReadsOnlyWhatItNeeds(t *testing.T) {
 				t.Error("an A1 joiner is not permitted")
 			}
 		})
+	}
+}
+
+// sameText is a read refusal that keeps where the text it is handed lies.
+type sameText struct{ data *byte }
+
+func (s *sameText) Syntax(text string, _, _ int, _ *identifier.Format, _ identifier.Rule, _ int, _ string, _ int) error {
+	s.data = unsafe.StringData(text)
+	return errSame
+}
+
+func (s *sameText) Length(text string, _, _ int, _ *identifier.Format, _ identifier.Constraint, _, _ int64) error {
+	s.data = unsafe.StringData(text)
+	return errSame
+}
+
+func (s *sameText) Limit(text string, _, _ int, _ *identifier.Format, _ identifier.Limit, _ int64, _ int) error {
+	s.data = unsafe.StringData(text)
+	return errSame
+}
+
+// sameWrite is a write refusal that keeps where the text it is handed lies.
+type sameWrite struct{ data *byte }
+
+func (s *sameWrite) Syntax(text string, _ *identifier.Format, _ identifier.Rule, _ int, _ string, _ int) error {
+	s.data = unsafe.StringData(text)
+	return errSame
+}
+
+func (s *sameWrite) Length(*identifier.Format, identifier.Constraint, int64, int64) error {
+	return errSame
+}
+
+func (s *sameWrite) Limit(text string, _ *identifier.Format, _ identifier.Limit, _ int64, _ int) error {
+	s.data = unsafe.StringData(text)
+	return errSame
+}
+
+var errSame = errors.New("refused")
+
+// A read's refusal is handed the very string the read was given, the same bytes in memory and no
+// copy, by each read of a string, whole or a range, for each kind of refusal; a read of a []byte
+// hands a string of its own. A write of a text hands the caller's own string.
+func TestARefusalIsHandedTheVeryText(t *testing.T) {
+	read, write := &sameText{}, &sameWrite{}
+	f, err := identifier.NewFormat(identifier.Options{MaxLength: new(int64(6)), ReadRefusal: read, WriteRefusal: write})
+	if err != nil {
+		t.Fatal(err)
+	}
+	given := "xxx1abcyyy"
+	long := strings.Repeat("a", 10)
+	marks := "a" + strings.Repeat("\u0301", 31)
+	for name, call := range map[string]func() (string, error){
+		"Parse":       func() (string, error) { _, err := f.Parse(given); return given, err },
+		"ParseRange":  func() (string, error) { _, err := f.ParseRange(given, 3, 7); return given, err },
+		"ParseString": func() (string, error) { _, err := f.ParseStringRange(given, 3, 7); return given, err },
+		"a length":    func() (string, error) { _, err := f.Parse(long); return long, err },
+		"a limit":     func() (string, error) { _, err := f.Parse(marks); return marks, err },
+		"ParseValue": func() (string, error) {
+			_, err := identifier.ParseValueRange(f, given, 3, 7, func(string, int, int, string) int { return 0 })
+			return given, err
+		},
+	} {
+		read.data = nil
+		text, err := call()
+		if err != errSame || read.data != unsafe.StringData(text) {
+			t.Errorf("%s: %v, handed another string", name, err)
+		}
+	}
+	octets := []byte(given)
+	read.data = nil
+	if _, err := f.ParseBytes(octets, 3, 7); err != errSame || read.data == nil || read.data == &octets[0] {
+		t.Error("ParseBytes hands the array's own memory, or nothing")
+	}
+	for _, text := range []string{"1abc", marks} {
+		write.data = nil
+		if _, err := f.AppendString(nil, text); err != errSame || write.data != unsafe.StringData(text) {
+			t.Errorf("AppendString of %+q hands another string", text)
+		}
 	}
 }
