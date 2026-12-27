@@ -107,8 +107,8 @@ func FuzzRead(f *testing.F) {
 					t.Fatalf("%q: refused for a length, and is no UTF-8", text)
 				}
 				if n := int64(codePoints(form.Apply(text))); ce.Constraint == identifier.MaxLength && n <= ce.Bound ||
-					ce.Constraint == identifier.MinLength && n >= ce.Bound {
-					t.Fatalf("%q: refused for its length by %v", text, ce)
+					ce.Constraint == identifier.MinLength && n >= ce.Bound || ce.Count != n {
+					t.Fatalf("%q: refused for its length by %+v, of a value of %d code points", text, *ce, n)
 				}
 			case errors.As(err, &le):
 				if n := codePoints(text); le.Limit == identifier.LimitMarksInARow {

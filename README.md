@@ -86,18 +86,18 @@ the library makes nothing else.
 
 ### What a refusal says
 
-A read refuses with a `*SyntaxError`, which holds a `Rule` and a byte `Index`; a
-`*ConstraintError` for the value's length, which holds the figure it held the value to as `Bound`;
-or a `*LimitError` for a text over a limit, which holds `Limit`, `Bound` and a byte `Index`: for the
-input ceiling, `LimitInputLength` (the text `INPUT_LENGTH`), 8192 and the 8,193rd code point; for
-a run of marks, `LimitMarksInARow` (`MARKS_IN_A_ROW`), 30 and
-the run's first mark. `Bound` is an `int64` in both errors. All three are a
-`ParserError`, an interface that these types alone implement: `errors.As` finds any by it, and a
-type switch over one has a `default`, since a later version may add a kind. A limit is no
-constraint: a caller moves a constraint by an option, and no option moves a limit, so that the
-caller stores the text another way or reads it with another reader. The order in which a text is
-judged is the ceiling, then a byte that is no UTF-8, then the run of marks, then the form, then the
-value's length, then the rules, which are, in the order they are judged:
+A read refuses with a `*SyntaxError`, which holds a `Rule` and a byte `Index`; a `*ConstraintError`
+for the value's length, which holds the value's length in code points as `Count` and the figure it
+held the value to as `Bound`; or a `*LimitError` for a text over a limit, which holds `Limit`,
+`Bound` and a byte `Index`: for the input ceiling, `LimitInputLength` (the text `INPUT_LENGTH`),
+8192 and the 8,193rd code point; for a run of marks, `LimitMarksInARow` (`MARKS_IN_A_ROW`), 30 and
+the run's first mark. `Count` and `Bound` are `int64`. All three are a `ParserError`, an interface
+that these types alone implement: `errors.As` finds any by it, and a type switch over one has a
+`default`, since a later version may add a kind. A limit is no constraint: a caller moves a
+constraint by an option, and no option moves a limit, so that the caller stores the text another way
+or reads it with another reader. The order in which a text is judged is the ceiling, then a byte
+that is no UTF-8, then the run of marks, then the form, then the value's length, then the rules,
+which are, in the order they are judged:
 
 | Rule | A character that |
 |---|---|
@@ -212,7 +212,7 @@ and `AppendString` of the identifier. The test `tie/tie_test.go` binds so.
 | `parser.Profile()`, `parser.MinLength()`, `parser.MaxLength()`, the lengths `int` | `f.Profile()`, `f.MinLength()`, `f.MaxLength()`, the lengths `int64` |
 | `Parser.MarshalText`, `Parser.UnmarshalText` | none |
 | `a == b` of two parsers | does not compile: two formats are compared by their accessors |
-| `ConstraintError.Bound`, an `int` | an `int64` |
+| `ConstraintError.Bound`, an `int` | an `int64`, and `ConstraintError.Count` beside it |
 
 ### The forms
 
@@ -298,7 +298,11 @@ A character counts one however many bytes it has. `MinLength` and `MaxLength` co
 its form, and not the text: `e` and U+0301 are two code points, which NFC makes one, so a
 `MaxLength` of 1 admits them and a `MinLength` of 2 does not. A text of 128 soft hyphens has no
 value under `NFKC_CASEFOLD`, and a `MinLength` of 1 refuses it. A refusal for a length is a
-`*ConstraintError`, which holds the option and its figure, and says `code points`.
+`*ConstraintError`, which holds the option, the value's length in code points as `Count` and the
+option's figure as `Bound`, and says `code points`: three of U+1D400, of four bytes each, under a
+`MinLength` of 4 hold a `Count` of 3. Of a write it is the length of the value of the text it would
+have written. The error counts the value whole once it is refused; `Valid`, `WritableString` and the
+quiet reads count no further than the judgement needs, and make no error.
 
 A text has two limits, which no option sets or moves. The first is 8,192 code points, counted as the
 text is given and before its form is applied. A text over it is a `*LimitError` and is refused

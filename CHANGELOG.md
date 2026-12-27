@@ -56,6 +56,11 @@ What it must change:
   -1 beside it, both refuse for the `MinLength`.
 - `ConstraintError.Bound` is an `int64`, and was an `int`. `MinLength()` and `MaxLength()` answer an
   `int64`, and answered an `int`.
+- `ConstraintError` holds `Count`, an `int64` before `Bound`: the value's length in code points,
+  which the bound refused, of a read and of a write alike, and -1 of a constraint that is no length.
+  So `*ce == identifier.ConstraintError{Constraint: c, Bound: b}` no longer holds of a refusal; a
+  caller compares `Constraint` and `Bound`, or sets `Count`. The error is 24 bytes, and was 16. The
+  limits, `*LimitError`, are unchanged.
 
 No answer of a read changed but those of a `MaxLength` of 0: every text is read or refused as 1.1.0
 read or refused it, for the same reason at the same index.

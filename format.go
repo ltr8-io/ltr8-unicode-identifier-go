@@ -249,7 +249,7 @@ func (r reading) libraryError(from int) error {
 	case r.limit != "":
 		return &LimitError{Limit: r.limit, Bound: r.bound, Index: from + r.index}
 	case r.length:
-		return &ConstraintError{Constraint: r.constraint, Bound: r.bound}
+		return &ConstraintError{Constraint: r.constraint, Count: codePoints(r.value), Bound: r.bound}
 	}
 	return &SyntaxError{Rule: r.rule, Index: from + r.index}
 }

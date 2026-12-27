@@ -24,7 +24,7 @@ var wantSurface = []string{
 	"ConfusableScope.MarshalText", "ConfusableScope.UnmarshalText", "Constraint",
 	"Constraint.MarshalText", "Constraint.String", "Constraint.UnmarshalText", "ConstraintError",
 	"ConstraintError.Constraint", "ConstraintError.Error", "ConstraintError.Format",
-	"ConstraintError.Bound", "DefaultMaxLength", "DualJoining", "ErrNoText", "ErrText",
+	"ConstraintError.Bound", "ConstraintError.Count", "DefaultMaxLength", "DualJoining", "ErrNoText", "ErrText",
 	"ErrVersion", "EuropeanNumber", "EuropeanSeparator", "EuropeanTerminator", "FirstStrongIsolate", "Format",
 	"Format.AppendString", "Format.MaxLength", "Format.MinLength", "Format.Parse", "Format.ParseBytes",
 	"Format.ParseRange", "Format.ParseString", "Format.ParseStringBytes", "Format.ParseStringRange",

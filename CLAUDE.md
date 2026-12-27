@@ -206,8 +206,10 @@ Each is easy to break silently; the test that holds it is named.
   Latin and Armenian included (`TestRestrictionLevelsAndScriptsOfKnownTexts`).
 - **The zero values answer as the host does**: a scope that was never made is of the host's Unicode,
   and a format of the default length answers as `Standard` (`TestTheZeroValuesAnswerAsTheHostDoes`).
-  A refusal for its length names the bound it broke (`TestAConstraintNamesItsBound`), and
-  `IdentifierEnd` takes a medial character only before a Continue one
+  A refusal for its length names the bound it broke and the value's length in code points, of every
+  read and the write, of characters beyond U+FFFF and of a value the form shortened
+  (`TestAConstraintNamesItsBound`, `TestALengthRefusalCountsCodePoints`), and `IdentifierEnd` takes
+  a medial character only before a Continue one
   (`TestIdentifierEndStopsBeforeAMedialThatNothingFollows`).
 - **ASCII_CASEFOLD folds A to Z and nothing else**, and says so of each letter
   (`TestAsciiCasefoldIsAskedOfEveryLetter`).

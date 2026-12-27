@@ -166,6 +166,12 @@ func (e *SyntaxError) Format(f fmt.State, verb rune) { formatText(f, verb, e.Err
 type ConstraintError struct {
 	// Constraint is the option that was broken.
 	Constraint Constraint
+	// Count is the length of the value in code points, the figure that Bound refused: of a read,
+	// the value the text read makes, and of a write, the value of the text it would have written,
+	// which is the same. The error counts the value whole, once it is refused; a check and a quiet
+	// read count no further than the judgement needs, and make no error. Of a constraint that is
+	// no length it is -1. A caller that builds the error sets Count, since Go's zero value is 0.
+	Count int64
 	// Bound is the least or the greatest length, whichever Constraint names, in code points. It is
 	// the option's figure and nothing of the text. A caller that builds the error sets Bound, since
 	// Go's zero value is 0, and -1 means none.

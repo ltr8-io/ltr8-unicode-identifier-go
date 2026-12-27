@@ -631,15 +631,15 @@ func TestTheZeroValuesAnswerAsTheHostDoes(t *testing.T) {
 	}
 }
 
-// What a format refuses for its length names the bound that it broke.
+// What a format refuses for its length names the bound that it broke, and the length it found.
 func TestAConstraintNamesItsBound(t *testing.T) {
 	p, err := identifier.NewFormat(identifier.Options{MinLength: new(int64(3)), MaxLength: new(int64(5))})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for text, want := range map[string]identifier.ConstraintError{
-		"ab":     {Constraint: identifier.MinLength, Bound: 3},
-		"abcdef": {Constraint: identifier.MaxLength, Bound: 5},
+		"ab":     {Constraint: identifier.MinLength, Count: 2, Bound: 3},
+		"abcdef": {Constraint: identifier.MaxLength, Count: 6, Bound: 5},
 	} {
 		_, err := p.Parse(text)
 		var ce *identifier.ConstraintError
@@ -729,7 +729,7 @@ func TestALengthIsOfTheValue(t *testing.T) {
 	two, err := identifier.NewFormat(identifier.Options{Profile: nfc, MinLength: new(int64(2))})
 	must(t, err)
 	var ce *identifier.ConstraintError
-	if _, err := two.Parse("e\u0301"); !errors.As(err, &ce) || *ce != (identifier.ConstraintError{Constraint: identifier.MinLength, Bound: 2}) {
+	if _, err := two.Parse("e\u0301"); !errors.As(err, &ce) || *ce != (identifier.ConstraintError{Constraint: identifier.MinLength, Count: 1, Bound: 2}) {
 		t.Errorf("e and U+0301 under a least of 2: %v", err)
 	}
 	fold := profileOf(t, identifier.ProfileOptions{Normalization: identifier.NFKCCasefold})
@@ -1104,5 +1104,73 @@ func TestAValueWhoseFormLengthenedARunIsRefusedWhenReadAgain(t *testing.T) {
 	var le *identifier.LimitError
 	if _, err := p.Parse(value); !errors.As(err, &le) || le.Limit != identifier.LimitMarksInARow || le.Index != 0 {
 		t.Errorf("the value of %d code points read again: %v", len([]rune(value)), err)
+	}
+}
+
+// The library's own refusal of a length holds the value's length in code points beside the bound,
+// whatever its UTF-8 or the place of the range: a character beyond U+FFFF is one code point, of
+// four bytes. A read of the text, of a range of a larger one and of octets, and the write, count
+// alike, and the count is of the value the form made. The check and the quiet read make no error.
+func TestALengthRefusalCountsCodePoints(t *testing.T) {
+	math := "\U0001D400" // MATHEMATICAL BOLD CAPITAL A, an XID_Start of four bytes.
+	short, err := identifier.NewFormat(identifier.Options{MinLength: new(int64(4)), MaxLength: new(int64(6))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fold, err := identifier.NewProfile(identifier.ProfileOptions{Normalization: identifier.NFKCCasefold})
+	if err != nil {
+		t.Fatal(err)
+	}
+	folding, err := identifier.NewFormat(identifier.Options{Profile: fold, MaxLength: new(int64(2))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const pad = "\u00e9 "
+	for _, tc := range []struct {
+		f    *identifier.Format
+		text string
+		want identifier.ConstraintError
+	}{
+		{short, strings.Repeat(math, 3), identifier.ConstraintError{Constraint: identifier.MinLength, Count: 3, Bound: 4}},
+		{short, strings.Repeat(math, 7), identifier.ConstraintError{Constraint: identifier.MaxLength, Count: 7, Bound: 6}},
+		{short, "a" + strings.Repeat(math, 9) + "\U0001F600", identifier.ConstraintError{Constraint: identifier.MaxLength,
+			Count: 11, Bound: 6}},
+		// U+1D400 folds to "a" under NFKC_CASEFOLD, U+00AD to nothing: the count is the value's.
+		{folding, math + "\u00ad" + math + "\U0001D401",
+			identifier.ConstraintError{Constraint: identifier.MaxLength, Count: 3, Bound: 2}},
+		{identifier.Standard, strings.Repeat(math, 257), identifier.ConstraintError{Constraint: identifier.MaxLength,
+			Count: 257, Bound: 256}},
+	} {
+		whole := pad + tc.text + pad
+		octets := []byte(whole)
+		from, to := len(pad), len(pad)+len(tc.text)
+		for by, read := range map[string]func() error{
+			"Parse":       func() error { _, err := tc.f.Parse(tc.text); return err },
+			"ParseRange":  func() error { _, err := tc.f.ParseRange(whole, from, to); return err },
+			"ParseBytes":  func() error { _, err := tc.f.ParseBytes(octets, from, to); return err },
+			"ParseString": func() error { _, err := tc.f.ParseStringRange(whole, from, to); return err },
+			"ParseValue": func() error {
+				_, err := identifier.ParseValueBytes(tc.f, octets, from, to, func(string, int, int, string) int { return 0 })
+				return err
+			},
+			"AppendString": func() error {
+				dst, err := tc.f.AppendString([]byte("x"), tc.text)
+				if string(dst) != "x" {
+					t.Errorf("AppendString of a text refused wrote %q", dst)
+				}
+				return err
+			},
+		} {
+			var ce *identifier.ConstraintError
+			if err := read(); !errors.As(err, &ce) || *ce != tc.want {
+				t.Errorf("%s of %d bytes: %v, want %+v", by, len(tc.text), err, tc.want)
+			}
+		}
+		if tc.f.Valid(tc.text) || tc.f.ValidBytes(octets, from, to) {
+			t.Errorf("a text of %d bytes is valid", len(tc.text))
+		}
+		if _, ok := tc.f.TryParseRange(whole, from, to); ok {
+			t.Errorf("TryParseRange of %d bytes reads", len(tc.text))
+		}
 	}
 }
