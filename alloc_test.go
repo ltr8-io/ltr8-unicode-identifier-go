@@ -1,6 +1,7 @@
 package identifier_test
 
 import (
+	"errors"
 	"runtime"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ var (
 	sinkBool   bool
 	sinkInt    int
 	sinkError  error
+	sinkBytes  []byte
 	sinkRule   identifier.Violation
 )
 
@@ -44,17 +46,41 @@ func bytesOf(n int, call func()) float64 {
 // refusal's Valid, or the end of an identifier.
 func TestAReadOfATextInItsFormAllocatesNothing(t *testing.T) {
 	profile := profileOf(t, identifier.ProfileOptions{Medial: "-"})
-	parser, err := identifier.NewParser(profile, identifier.ParserOptions{})
+	parser, err := identifier.NewFormat(identifier.Options{Profile: profile})
 	must(t, err)
 	composed := strings.Repeat("caf\u00e9-", 30) + "x"
 	full := strings.Repeat("a", 256)
 	refused, tooLong, noUTF8 := composed+"!", full+"a", composed+"\xff"
+	ranged := "xx" + composed + "yy"
+	noUTF8Octets, marks := []byte(noUTF8), []byte("a"+strings.Repeat("\u0301", 31))
+	marksText := string(marks)
+	buffer := make([]byte, 0, 512)
+	length := func(_ string, from, to int, _ string) int { return to - from }
+	held, err := identifier.NewFormat(identifier.Options{Profile: profile, ReadRefusal: heldRefusal{},
+		WriteRefusal: heldWrite{}})
+	must(t, err)
 	for _, tc := range []struct {
 		name string
 		f    func()
 	}{
 		{"Parse", func() { sinkString, sinkError = parser.Parse(composed) }},
 		{"Parse of a long text", func() { sinkString, sinkError = parser.Parse(full) }},
+		{"ParseRange", func() { sinkString, sinkError = parser.ParseRange(ranged, 2, 2+len(composed)) }},
+		{"TryParse", func() { sinkString, sinkBool = parser.TryParse(composed) }},
+		{"TryParseRange", func() { sinkString, sinkBool = parser.TryParseRange(ranged, 2, 2+len(composed)) }},
+		{"ParseString", func() { sinkString, sinkError = parser.ParseString(composed) }},
+		{"TryParseString", func() { sinkString, sinkBool = parser.TryParseString(composed) }},
+		{"ParseValue", func() { sinkInt, sinkError = identifier.ParseValue(parser, composed, length) }},
+		{"Append", func() { sinkBytes, sinkError = parser.Append(buffer[:0], composed) }},
+		{"Writable", func() { sinkBool = parser.Writable(composed) }},
+		{"ValidRange", func() { sinkBool = parser.ValidRange(ranged, 2, 2+len(composed)) }},
+		{"ValidBytes of a text no UTF-8", func() { sinkBool = parser.ValidBytes(noUTF8Octets, 0, len(noUTF8Octets)) }},
+		{"TryParseBytes of a run of marks", func() { sinkString, sinkBool = parser.TryParseBytes(marks, 0, len(marks)) }},
+		{"Parse, a caller's refusal answering a held error", func() { sinkString, sinkError = held.Parse(refused) }},
+		{"Parse of a length, a caller's refusal", func() { sinkString, sinkError = held.Parse(tooLong) }},
+		{"Parse of a limit, a caller's refusal", func() { sinkString, sinkError = held.Parse(marksText) }},
+		{"Append, a caller's refusal", func() { sinkBytes, sinkError = held.Append(buffer[:0], refused) }},
+		{"TryParse of a refused text", func() { sinkString, sinkBool = parser.TryParse(refused) }},
 		{"Valid", func() { sinkBool = parser.Valid(composed) }},
 		{"Valid of a refused text", func() { sinkBool = parser.Valid(refused) }},
 		{"Valid of a text too long", func() { sinkBool = parser.Valid(tooLong) }},
@@ -84,12 +110,87 @@ func TestAReadOfATextInItsFormAllocatesNothing(t *testing.T) {
 	}
 }
 
+// heldRefusal and heldWrite answer an error that they hold, so that a refusal allocates nothing.
+type heldRefusal struct{}
+
+var errHeld = errors.New("refused")
+
+func (heldRefusal) Syntax(string, int, int, *identifier.Format, identifier.Rule, int, string, int) error {
+	return errHeld
+}
+
+func (heldRefusal) Length(string, int, int, *identifier.Format, identifier.Constraint, int64, int64) error {
+	return errHeld
+}
+
+func (heldRefusal) Limit(string, int, int, *identifier.Format, identifier.Limit, int64, int) error {
+	return errHeld
+}
+
+type heldWrite struct{}
+
+func (heldWrite) Syntax(string, *identifier.Format, identifier.Rule, int, string, int) error {
+	return errHeld
+}
+
+func (heldWrite) Length(*identifier.Format, identifier.Constraint, int64, int64) error {
+	return errHeld
+}
+
+func (heldWrite) Limit(string, *identifier.Format, identifier.Limit, int64, int) error {
+	return errHeld
+}
+
+// A read of octets judges the limits where the octets are, and copies a range that passes them
+// once, to the string that it puts in the form and answers: one allocation, of a read and of a
+// check alike. A refusal of the library's is its error, and one more. A caller's refusal is handed
+// the array to the range's end as a string: the copy of the range where the range starts at 0 and
+// passed the limits, and one more copy otherwise.
+func TestAReadOfOctetsCopiesTheRangeOnce(t *testing.T) {
+	f := identifier.Standard
+	held, err := identifier.NewFormat(identifier.Options{ReadRefusal: heldRefusal{}})
+	must(t, err)
+	octets := []byte("xx" + strings.Repeat("caf\u00e9", 20) + "yy")
+	refused := []byte("xx1abcyy")
+	whole, marks := []byte("na!me"), []byte("a"+strings.Repeat("\u0301", 31))
+	length := func(_ string, from, to int, _ string) int { return to - from }
+	for _, tc := range []struct {
+		name string
+		f    func()
+		want float64
+	}{
+		{"ParseBytes", func() { sinkString, sinkError = f.ParseBytes(octets, 2, len(octets)-2) }, 1},
+		{"ValidBytes", func() { sinkBool = f.ValidBytes(octets, 2, len(octets)-2) }, 1},
+		{"ParseStringBytes", func() { sinkString, sinkError = f.ParseStringBytes(octets, 2, len(octets)-2) }, 1},
+		{"ParseBytes of a text refused", func() { sinkString, sinkError = f.ParseBytes(refused, 2, 6) }, 2},
+		{"ParseBytes of a whole array refused, a caller's refusal", func() {
+			sinkString, sinkError = held.ParseBytes(whole, 0, len(whole))
+		}, 1},
+		{"ParseBytes of a range refused, a caller's refusal", func() {
+			sinkString, sinkError = held.ParseBytes(refused, 2, 6)
+		}, 2},
+		{"ParseStringBytes of a whole array refused, a caller's refusal", func() {
+			sinkString, sinkError = held.ParseStringBytes(whole, 0, len(whole))
+		}, 1},
+		{"ParseValueBytes of a whole array refused, a caller's refusal", func() {
+			sinkInt, sinkError = identifier.ParseValueBytes(held, whole, 0, len(whole), length)
+		}, 1},
+		{"ParseBytes of a run of marks, a caller's refusal", func() {
+			sinkString, sinkError = held.ParseBytes(marks, 0, len(marks))
+		}, 1},
+	} {
+		if got := allocs(tc.f); got != tc.want {
+			t.Errorf("%s: %.1f allocations, want %.0f", tc.name, got, tc.want)
+		}
+	}
+}
+
 // A refusal of a text in its form is one allocation: the error. One of a text that the form changed
 // puts prefixes of the text in the form to find the character written, O(log n) of them and not n,
 // and drops them; and only Parse does, since Valid wants no index, and a refusal that names no
 // character, for a length or an empty value, wants none.
 func TestARefusalOfATextInItsFormIsOneAllocation(t *testing.T) {
-	parser := identifier.Parser{}
+	parser := identifier.Standard
 	tooLong := strings.Repeat("a", 300)
 	if got := allocs(func() { _, sinkError = parser.Parse("1abc") }); got != 1 {
 		t.Errorf("a refusal of a text in its form: %.1f", got)
@@ -98,7 +199,7 @@ func TestARefusalOfATextInItsFormIsOneAllocation(t *testing.T) {
 		t.Errorf("a refusal for the length: %.1f", got)
 	}
 	text := strings.Repeat("e\u0301", 50) + "!"
-	wide, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MaxLength: identifier.UpperMaxLength})
+	wide, err := identifier.NewFormat(identifier.Options{MaxLength: new(int64(identifier.UpperMaxLength))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +230,7 @@ func TestARefusalOfATextInItsFormIsOneAllocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	folded, err := identifier.NewParser(folding, identifier.ParserOptions{})
+	folded, err := identifier.NewFormat(identifier.Options{Profile: folding})
 	if err != nil {
 		t.Fatal(err)
 	}

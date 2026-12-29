@@ -8,12 +8,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
-	"unicode"
 
 	identifier "ltr8.io/unicode-identifier"
 )
@@ -62,10 +62,16 @@ const (
 	// wantNegative is the cases that state a length below 0, which this port's int holds and
 	// refuses: the contract's six, run and not skipped.
 	wantNegative = 6
-	// wantZeroMax is the cases that state a max_length of 0, which this port makes the default of.
-	wantZeroMax = 3
+	// wantZeroMax is the cases that state a max_length of 0, which a format refuses as they state:
+	// the three that the hub's README, Allowed differences, names for a port that reads a 0 as no
+	// length set, which this one does not, and one whose min_length is below 0 too.
+	wantZeroMax = 4
 	// wantOctets is the cases of octets, which this port asks, since a Go string is bytes.
 	wantOctets = 296
+	// wantUnwritten is the accepted cases whose identifier a write refuses, and a read of it as
+	// well, since the form made a run of more than 30 marks of a text that held none: the write
+	// rule's one exception, the same on Unicode 15.0 and 17.0.
+	wantUnwritten = 66
 )
 
 // The cases skipped, on a Go that has joiners and on one that has not. A case that two declarations
@@ -81,11 +87,11 @@ func wantSkipped() int {
 const wantSkippedOf15_0 = 55 + 110 - 1
 
 type result struct {
-	files, cases, run, passed, negative, zeroMax, octets, skipped int
-	marked                                                        map[string]int // Cases a capability marks.
-	perFamily, perFormat                                          map[string]int
-	failures                                                      []string
-	faults                                                        []string
+	files, cases, run, passed, negative, zeroMax, octets, skipped, unwritten int
+	marked                                                                   map[string]int // Cases a capability marks.
+	perFamily, perFormat                                                     map[string]int
+	failures                                                                 []string
+	faults                                                                   []string
 }
 
 // marks says which capabilities of the suite a case marks, by its content as the contract says.
@@ -153,11 +159,14 @@ func judgeHub(hub string) (*result, error) {
 			continue
 		}
 		res.run++
-		negative, zeroMax, err := ask(c)
+		negative, unwritten, err := ask(c)
 		if negative {
 			res.negative++
 		}
-		if zeroMax {
+		if unwritten {
+			res.unwritten++
+		}
+		if string(c.options["max_length"]) == "0" {
 			res.zeroMax++
 		}
 		if err != nil {
@@ -190,8 +199,8 @@ func TestHub(t *testing.T) {
 	}
 	checkAgainstReadme(t, string(readme))
 	t.Logf("Unicode %s: %d files, %d cases: %d ran, %d passed, %d skipped (%d of octets run, %d of a length below 0, %d of a "+
-		"greatest length of 0)", identifier.HostVersion(), res.files, res.cases, res.run, res.passed, res.skipped, res.octets,
-		res.negative, res.zeroMax)
+		"greatest length of 0, %d whose identifier is not written)", identifier.HostVersion(), res.files, res.cases, res.run,
+		res.passed, res.skipped, res.octets, res.negative, res.zeroMax, res.unwritten)
 }
 
 // countsFault says where the suite is not the one these counts are of: a moved pin, or a suite of
@@ -232,6 +241,10 @@ func countsFault(res *result) (problems []string) {
 	}
 	if res.negative != wantNegative {
 		problems = append(problems, fmt.Sprintf("%d cases of a length below 0 ran, want %d", res.negative, wantNegative))
+	}
+	if res.unwritten != wantUnwritten {
+		problems = append(problems, fmt.Sprintf("%d accepted cases have an identifier that is not written, want %d",
+			res.unwritten, wantUnwritten))
 	}
 	if res.zeroMax != wantZeroMax {
 		problems = append(problems, fmt.Sprintf("%d cases of a greatest length of 0 ran, want %d", res.zeroMax, wantZeroMax))
@@ -344,15 +357,12 @@ func (*recorder) Helper()        {}
 func (r *recorder) Fatal(...any) { r.failed++ }
 func (r *recorder) Skip(...any)  { r.skipped++ }
 
-// The cases that state a greatest length of 0, which the hub's README, Allowed differences, holds
-// this port to another answer for.
-var zeroMaxCases = []string{"options.lengths.1", "options.lengths.11", "options.lengths.15"}
-
-// optionsOf makes the profile and the lengths of a case's options, as the library takes them.
-func optionsOf(c suiteCase, keep func(name string) bool) (identifier.ProfileOptions, identifier.ParserOptions, bool, error) {
+// optionsOf makes the profile and the lengths of a case's options, as the library takes them, and
+// says whether a length is below 0, which the format refuses.
+func optionsOf(c suiteCase, keep func(name string) bool) (identifier.ProfileOptions, identifier.Options, bool, error) {
 	var po identifier.ProfileOptions
-	var lo identifier.ParserOptions
-	zeroMax := false
+	var lo identifier.Options
+	negative := false
 	for _, name := range slices.Sorted(maps.Keys(c.options)) {
 		if !keep(name) {
 			continue
@@ -401,19 +411,19 @@ func optionsOf(c suiteCase, keep func(name string) bool) (identifier.ProfileOpti
 				po.Exclude = text
 			}
 		case "min_length", "max_length":
-			n, err := strconv.Atoi(string(raw))
+			n, err := strconv.ParseInt(string(raw), 10, 64)
 			if err != nil {
 				return po, lo, false, err
 			}
+			negative = negative || n < 0
 			if name == "min_length" {
-				lo.MinLength = n
+				lo.MinLength = new(n)
 			} else {
-				lo.MaxLength = n
-				zeroMax = n == 0
+				lo.MaxLength = new(n)
 			}
 		}
 	}
-	return po, lo, zeroMax, nil
+	return po, lo, negative, nil
 }
 
 func baseNamed(name string) (identifier.Base, error) {
@@ -479,89 +489,262 @@ func constraintNamed(name string) (identifier.Constraint, bool) {
 	return 0, false
 }
 
-// makeParser makes the parser of a case's options.
-func makeParser(c suiteCase) (identifier.Parser, bool, bool, error) {
-	po, lo, zeroMax, err := optionsOf(c, allOptions)
+// makeFormat makes the format of a case's options, and says whether a length is below 0.
+func makeFormat(c suiteCase) (*identifier.Format, bool, error) {
+	po, lo, negative, err := optionsOf(c, allOptions)
 	if err != nil {
-		return identifier.Parser{}, false, false, err
+		return nil, false, err
 	}
-	negative := lo.MinLength < 0 || lo.MaxLength < 0
 	profile, err := identifier.NewProfile(po)
 	if err != nil {
-		return identifier.Parser{}, negative, zeroMax, err
+		return nil, negative, err
 	}
-	parser, err := identifier.NewParser(profile, lo)
-	return parser, negative, zeroMax, err
+	lo.Profile = profile
+	f, err := identifier.NewFormat(lo)
+	return f, negative, err
 }
 
-// ask asks the library one case, through every read it has, and answers whether the case states a
-// length below 0 or a greatest length of 0.
-func ask(c suiteCase) (negative, zeroMax bool, err error) {
+// ask asks the library one case, through every read and write it has, of the format of the case's
+// options and, where it has none, of Standard; and answers whether the case states a length below
+// 0.
+func ask(c suiteCase) (negative, unwritten bool, err error) {
+	f, negative, err := makeFormat(c)
 	if c.refusesOption {
-		parser, negative, zeroMax, err := makeParser(c)
-		zeroMax = zeroMax && slices.Contains(zeroMaxCases, c.id)
-		if zeroMax {
-			// The hub's README holds a port that makes a parser of 0 to this instead.
-			if err != nil {
-				return negative, zeroMax, fmt.Errorf("a greatest length of 0 makes no parser: %v", err)
-			}
-			if _, e := parser.Parse(strings.Repeat("a", 256)); e != nil {
-				return negative, zeroMax, fmt.Errorf("a text of 256 is refused: %v", e)
-			}
-			var ce *identifier.ConstraintError
-			if _, e := parser.Parse(strings.Repeat("a", 257)); !errors.As(e, &ce) || ce.Constraint != identifier.MaxLength {
-				return negative, zeroMax, fmt.Errorf("a text of 257 is refused with %v, want MAX_LENGTH", e)
-			}
-			return negative, zeroMax, nil
+		if err == nil || f != nil {
+			return negative, false, errors.New("the options make a format, and the case refuses them")
 		}
-		if err == nil {
-			return negative, zeroMax, errors.New("the options make a parser, and the case refuses them")
-		}
-		return negative, zeroMax, nil
+		return negative, false, nil
 	}
-	parser, negative, zeroMax, err := makeParser(c)
 	if err != nil {
-		return negative, zeroMax, fmt.Errorf("the options make no parser: %v", err)
+		return negative, false, fmt.Errorf("the options make no format: %v", err)
 	}
-	parsers := []struct {
-		by     string
-		parser identifier.Parser
-	}{{"the parser of the options", parser}}
+	formats := map[string]*identifier.Format{"the format of the options": f}
 	if len(c.options) == 0 {
-		parsers = append(parsers, struct {
-			by     string
-			parser identifier.Parser
-		}{"the zero parser", identifier.Parser{}})
+		formats["Standard"] = identifier.Standard
 	}
-	for _, p := range parsers {
-		if err := judge(c, p.parser); err != nil {
-			return negative, zeroMax, fmt.Errorf("%s: %w", p.by, err)
+	for by, f := range formats {
+		for _, r := range readsOf(f) {
+			got, err := r.parse(c.text)
+			if err := judge(c, r, got, err); err != nil {
+				return negative, false, fmt.Errorf("%s %s: %w", by, r.by, err)
+			}
+			if valid := r.valid(c.text); valid != (c.accepted != nil) {
+				return negative, false, fmt.Errorf("%s %s: the check answers %v", by, r.by, valid)
+			}
 		}
+		if err := askStrings(c, f); err != nil {
+			return negative, false, fmt.Errorf("%s: %w", by, err)
+		}
+		refused, err := askWrite(c, f)
+		if err != nil {
+			return negative, false, fmt.Errorf("%s: %w", by, err)
+		}
+		unwritten = unwritten || refused
 	}
-	return negative, zeroMax, nil
+	return negative, unwritten, nil
 }
 
-// judge holds the reads of a parser to the case.
-func judge(c suiteCase, p identifier.Parser) error {
-	got, err := p.Parse(c.text)
-	valid := p.Valid(c.text)
+// A reader is one read of a format, of the text as the case states it or placed in a larger text,
+// whose index then counts from the larger text's start: shift is where the case's text begins, and
+// -1 marks a quiet read, which answers no error of its own.
+type reader struct {
+	by    string
+	shift int
+	parse func(string) (string, error)
+	valid func(string) bool
+}
+
+// pad is put before and after a case's text for the reads of a range, so that an index counted
+// from the range and not from the whole text is caught. It holds a mark and a letter beyond the
+// Basic Multilingual Plane, which a read of the range alone never sees.
+const pad = "\u00e9\u0301\U0001D400"
+
+// errQuiet stands for a refusal of a quiet read.
+var errQuiet = errors.New("a quiet read answers false")
+
+// readsOf are the reads of a format that answer the identifier, each of the case's text: of the
+// whole text, of a range of a larger text, and of a range of octets, each by its read, its quiet
+// read and the value function, and each beside its check.
+func readsOf(f *identifier.Format) []reader {
+	shift := len(pad)
+	ranged := func(text string) (string, int, int) { return pad + text + pad, shift, shift + len(text) }
+	octets := func(text string) ([]byte, int, int) {
+		whole, from, to := ranged(text)
+		return []byte(whole), from, to
+	}
+	quiet := func(v string, ok bool) (string, error) {
+		if !ok {
+			return v, errQuiet
+		}
+		return v, nil
+	}
+	// The value function answers the identifier, and checks that it is handed the range read.
+	value := func(text string, from, to int, id string) string {
+		if from < 0 || to > len(text) || from > to {
+			return "the range handed is out of the text"
+		}
+		return id
+	}
+	return []reader{
+		{"Parse", 0, f.Parse, f.Valid},
+		{"ParseRange", shift, func(text string) (string, error) { return f.ParseRange(ranged(text)) },
+			func(text string) bool { return f.ValidRange(ranged(text)) }},
+		{"ParseBytes", shift, func(text string) (string, error) { return f.ParseBytes(octets(text)) },
+			func(text string) bool { return f.ValidBytes(octets(text)) }},
+		{"TryParse", -1, func(text string) (string, error) { return quiet(f.TryParse(text)) }, f.Valid},
+		{"TryParseRange", -1, func(text string) (string, error) { return quiet(f.TryParseRange(ranged(text))) },
+			f.Valid},
+		{"TryParseBytes", -1, func(text string) (string, error) { return quiet(f.TryParseBytes(octets(text))) },
+			f.Valid},
+		{"ParseValue", 0, func(text string) (string, error) { return identifier.ParseValue(f, text, value) },
+			f.Valid},
+		{"ParseValueRange", shift, func(text string) (string, error) {
+			whole, from, to := ranged(text)
+			return identifier.ParseValueRange(f, whole, from, to, value)
+		}, f.Valid},
+		{"ParseValueBytes", shift, func(text string) (string, error) {
+			whole, from, to := octets(text)
+			return identifier.ParseValueBytes(f, whole, from, to, value)
+		}, f.Valid},
+		{"TryParseValue", -1, func(text string) (string, error) {
+			return quiet(identifier.TryParseValue(f, text, value))
+		}, f.Valid},
+		{"TryParseValueRange", -1, func(text string) (string, error) {
+			whole, from, to := ranged(text)
+			return quiet(identifier.TryParseValueRange(f, whole, from, to, value))
+		}, f.Valid},
+		{"TryParseValueBytes", -1, func(text string) (string, error) {
+			whole, from, to := octets(text)
+			return quiet(identifier.TryParseValueBytes(f, whole, from, to, value))
+		}, f.Valid},
+	}
+}
+
+// askStrings asks the reads of a format that answer the text as given, and its write of a text,
+// which agree with its read of the identifier: the same text read, the same refusal.
+func askStrings(c suiteCase, f *identifier.Format) error {
+	whole, from, to := pad+c.text+pad, len(pad), len(pad)+len(c.text)
+	_, wantErr := f.Parse(c.text)
+	type answer struct {
+		by    string
+		shift int
+		text  string
+		err   error
+	}
+	text, err := f.ParseString(c.text)
+	answers := []answer{{"ParseString", 0, text, err}}
+	text, err = f.ParseStringRange(whole, from, to)
+	answers = append(answers, answer{"ParseStringRange", from, text, err})
+	text, err = f.ParseStringBytes([]byte(whole), from, to)
+	answers = append(answers, answer{"ParseStringBytes", from, text, err})
+	written, err := f.Append([]byte("x"), c.text)
+	if err == nil && !strings.HasPrefix(string(written), "x") {
+		return errors.New("Append wrote over what was before")
+	}
+	if err == nil {
+		written = written[1:]
+	} else if string(written) != "x" {
+		return fmt.Errorf("Append refused, and wrote %q", written)
+	} else {
+		written = nil
+	}
+	answers = append(answers, answer{"Append", 0, string(written), err})
+	for _, a := range answers {
+		if (a.err == nil) != (wantErr == nil) {
+			return fmt.Errorf("%s: %v, and Parse %v", a.by, a.err, wantErr)
+		}
+		if a.err == nil {
+			if a.text != c.text {
+				return fmt.Errorf("%s answers %q, not the text", a.by, a.text)
+			}
+			continue
+		}
+		if a.text != "" {
+			return fmt.Errorf("%s answers %q beside a refusal", a.by, a.text)
+		}
+		if !reflect.DeepEqual(a.err, shifted(wantErr, a.shift)) {
+			return fmt.Errorf("%s: %v, and Parse %v", a.by, a.err, wantErr)
+		}
+	}
+	for name, quiet := range map[string]func() (string, bool){
+		"TryParseString":      func() (string, bool) { return f.TryParseString(c.text) },
+		"TryParseStringRange": func() (string, bool) { return f.TryParseStringRange(whole, from, to) },
+		"TryParseStringBytes": func() (string, bool) { return f.TryParseStringBytes([]byte(whole), from, to) },
+	} {
+		if text, ok := quiet(); ok != (wantErr == nil) || ok && text != c.text {
+			return fmt.Errorf("%s answers %q, %v", name, text, ok)
+		}
+	}
+	if f.Writable(c.text) != (wantErr == nil) {
+		return fmt.Errorf("Writable answers %v", wantErr != nil)
+	}
+	return nil
+}
+
+// shifted is a refusal of the library's whose index is moved by shift, as the read of a range
+// answers it.
+func shifted(err error, shift int) error {
+	switch e := err.(type) {
+	case *identifier.SyntaxError:
+		return &identifier.SyntaxError{Rule: e.Rule, Index: e.Index + shift}
+	case *identifier.LimitError:
+		return &identifier.LimitError{Limit: e.Limit, Bound: e.Bound, Index: e.Index + shift}
+	}
+	return err
+}
+
+// askWrite holds the write rule to an accepted case: the identifier read is written as itself, and
+// is read back to itself, by the same format. The one exception is a value whose form lengthened a
+// run of marks past 30, which the read and the write both refuse for the run (the README's Write
+// rule).
+func askWrite(c suiteCase, f *identifier.Format) (refused bool, err error) {
+	if c.accepted == nil {
+		return false, nil
+	}
+	id, err := f.Parse(c.text)
+	if err != nil {
+		return false, err
+	}
+	written, werr := f.Append(nil, id)
+	again, rerr := f.Parse(id)
+	var le *identifier.LimitError
+	if werr != nil {
+		if !errors.As(werr, &le) || le.Limit != identifier.LimitMarksInARow || !reflect.DeepEqual(werr, rerr) {
+			return false, fmt.Errorf("the identifier %q is refused by the write with %v, and by the read with %v", id,
+				werr, rerr)
+		}
+		return true, nil
+	}
+	if string(written) != id || rerr != nil || again != id || !f.Writable(id) {
+		return false, fmt.Errorf("the identifier %q is written %q and read back %q, %v", id, written, again, rerr)
+	}
+	return false, nil
+}
+
+// judge holds one read of a text to the case.
+func judge(c suiteCase, r reader, got string, err error) error {
+	shift := max(r.shift, 0)
 	switch {
+	case r.shift < 0 && c.accepted == nil:
+		if err != errQuiet || got != "" {
+			return fmt.Errorf("a quiet read of a text refused answers %q, %v", got, err)
+		}
+		return nil
 	case c.accepted != nil:
 		points, rerr := readText(c.accepted)
 		if rerr != nil {
 			return rerr
 		}
-		want := string(points)
-		if err != nil || got != want || !valid {
-			return fmt.Errorf("Parse(%q) = %q, %v, Valid %v, want %q", c.text, got, err, valid, want)
+		if want := string(points); err != nil || got != want {
+			return fmt.Errorf("%+q answers %+q, %v, want %+q", c.text, got, err, want)
 		}
 		return nil
 	case limitNamed(c.reason) != "":
 		var le *identifier.LimitError
 		if !errors.As(err, &le) || le.Limit != limitNamed(c.reason) || le.Bound != boundOfTheHub(le.Limit) ||
-			le.Index != c.index || got != "" || valid {
-			return fmt.Errorf("Parse(%q) = %q, %v, Valid %v, want the limit %s of %d at %d", c.text, got, err, valid,
-				c.reason, boundOfTheHub(limitNamed(c.reason)), c.index)
+			le.Index != c.index+shift || got != "" {
+			return fmt.Errorf("%+q answers %+q, %v, want the limit %s of %d at %d", c.text, got, err, c.reason,
+				boundOfTheHub(limitNamed(c.reason)), c.index+shift)
 		}
 		var pe identifier.ParserError
 		var se *identifier.SyntaxError
@@ -573,15 +756,15 @@ func judge(c suiteCase, p identifier.Parser) error {
 	case c.constraint != "":
 		want, ok := constraintNamed(c.constraint)
 		var ce *identifier.ConstraintError
-		if !ok || !errors.As(err, &ce) || ce.Constraint != want || got != "" || valid {
-			return fmt.Errorf("Parse(%q) = %q, %v, Valid %v, want the constraint %s", c.text, got, err, valid, c.constraint)
+		if !ok || !errors.As(err, &ce) || ce.Constraint != want || got != "" {
+			return fmt.Errorf("%+q answers %+q, %v, want the constraint %s", c.text, got, err, c.constraint)
 		}
 		return nil
 	}
 	rule, ok := ruleNamed(c.reason)
 	var pe *identifier.SyntaxError
-	if !ok || !errors.As(err, &pe) || got != "" || valid || pe.Rule != rule || pe.Index != c.index {
-		return fmt.Errorf("Parse(%q) = %q, %v, Valid %v, want %s at %d", c.text, got, err, valid, c.reason, c.index)
+	if !ok || !errors.As(err, &pe) || got != "" || pe.Rule != rule || pe.Index != c.index+shift {
+		return fmt.Errorf("%+q answers %+q, %v, want %s at %d", c.text, got, err, c.reason, c.index+shift)
 	}
 	// No case carries a value: the index is into the text the caller passed, whatever the form made
 	// of it.
@@ -590,5 +773,3 @@ func judge(c suiteCase, p identifier.Parser) error {
 	}
 	return nil
 }
-
-var _ = unicode.MaxRune

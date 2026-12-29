@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -76,11 +77,12 @@ func TestProfilesOfTheSameSetsAreEqual(t *testing.T) {
 	if profileOf(t, o) != a {
 		t.Error("the options of a profile make another one")
 	}
-	// Parsers of the same profile and lengths are equal, too.
-	p1, _ := identifier.NewParser(a, identifier.ParserOptions{MaxLength: 256})
-	p2, _ := identifier.NewParser(a, identifier.ParserOptions{})
-	if p1 != p2 {
-		t.Error("a greatest length of 256 is not the default")
+	// Formats of the same profile and lengths are two formats, which answer alike and hold the
+	// same profile.
+	p1, _ := identifier.NewFormat(identifier.Options{Profile: a, MaxLength: new(int64(256))})
+	p2, _ := identifier.NewFormat(identifier.Options{Profile: a})
+	if p1 == p2 || p1.Profile() != p2.Profile() || p1.MaxLength() != p2.MaxLength() {
+		t.Error("two formats of the same options are one, or differ")
 	}
 }
 
@@ -202,18 +204,21 @@ func TestAnIncoherentProfileIsRefused(t *testing.T) {
 	}
 }
 
-// A parser's own options are refused as the hub says.
-func TestParserOptions(t *testing.T) {
-	for _, o := range []identifier.ParserOptions{{MinLength: -1}, {MaxLength: -1}, {MaxLength: 2049}, {MinLength: 257}, {MinLength: 9, MaxLength: 8}} {
-		_, err := identifier.NewParser(identifier.Profile{}, o)
+// A format's own options are refused as the hub says, with an *OptionError and no format, and the
+// accessors answer what is in force. A MaxLength of 0 is one set, which admits no identifier.
+func TestFormatOptions(t *testing.T) {
+	for _, o := range []identifier.Options{{MinLength: new(int64(-1))}, {MaxLength: new(int64(-1))},
+		{MaxLength: new(int64(0))}, {MaxLength: new(int64(2049))}, {MinLength: new(int64(257))},
+		{MinLength: new(int64(9)), MaxLength: new(int64(8))}} {
+		f, err := identifier.NewFormat(o)
 		var oe *identifier.OptionError
-		if !errors.As(err, &oe) {
-			t.Errorf("%+v: %v", o, err)
+		if !errors.As(err, &oe) || f != nil {
+			t.Errorf("%+v: %v, %v", o, f, err)
 		}
 	}
-	p, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MinLength: 2, MaxLength: 2048})
+	p, err := identifier.NewFormat(identifier.Options{MinLength: new(int64(2)), MaxLength: new(int64(2048))})
 	must(t, err)
-	if p.MinLength() != 2 || p.MaxLength() != 2048 || (identifier.Parser{}).MaxLength() != 256 || (identifier.Parser{}).MinLength() != 0 {
+	if p.MinLength() != 2 || p.MaxLength() != 2048 || identifier.Standard.MaxLength() != 256 || identifier.Standard.MinLength() != 0 {
 		t.Error("the lengths")
 	}
 	if p.Profile() != (identifier.Profile{}) {
@@ -225,12 +230,32 @@ func TestParserOptions(t *testing.T) {
 	if _, err := p.Parse(strings.Repeat("a", 2049)); err == nil {
 		t.Error("2049")
 	}
-	if _, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MinLength: 2048}); err != nil {
-		// A least of 2048 needs a greatest of 2048, and the default is 256.
-		var oe *identifier.OptionError
-		if !errors.As(err, &oe) {
-			t.Error(err)
+	// A least of 2048 needs a greatest of 2048, and the default is 256.
+	var oe *identifier.OptionError
+	if _, err := identifier.NewFormat(identifier.Options{MinLength: new(int64(2048))}); !errors.As(err, &oe) ||
+		err.Error() != "identifier: MinLength is above MaxLength" {
+		t.Error(err)
+	}
+	for _, o := range []identifier.Options{{MaxLength: new(int64(0))}, {MaxLength: new(int64(-1))}} {
+		if _, err := identifier.NewFormat(o); err == nil || err.Error() != "identifier: MaxLength is below 1" {
+			t.Errorf("%v", err)
 		}
+	}
+	if _, err := identifier.NewFormat(identifier.Options{MinLength: new(int64(-1))}); err == nil ||
+		err.Error() != "identifier: MinLength is below 0" {
+		t.Errorf("%v", err)
+	}
+	if _, err := identifier.NewFormat(identifier.Options{MaxLength: new(int64(2049))}); err == nil ||
+		err.Error() != "identifier: MaxLength is above 2048" {
+		t.Errorf("%v", err)
+	}
+	// The format keeps the figure, and not the caller's pointer to it.
+	n := int64(8)
+	q, err := identifier.NewFormat(identifier.Options{MaxLength: &n})
+	must(t, err)
+	n = 9
+	if q.MaxLength() != 8 {
+		t.Errorf("the format's MaxLength followed the caller's variable to %d", q.MaxLength())
 	}
 }
 
@@ -238,7 +263,7 @@ func TestParserOptions(t *testing.T) {
 // is compared whole, and no verb of fmt prints more.
 func TestARefusalHoldsNoCharacterOfTheText(t *testing.T) {
 	secret := "\u00e9\u5bc6\u7801"
-	p, err := identifier.NewParser(profileOf(t, identifier.ProfileOptions{Medial: "-"}), identifier.ParserOptions{MaxLength: 64})
+	p, err := identifier.NewFormat(identifier.Options{Profile: profileOf(t, identifier.ProfileOptions{Medial: "-"}), MaxLength: new(int64(64))})
 	must(t, err)
 	var errs []error
 	for _, text := range []string{"", "1" + secret, "a" + secret + "!", "a-", "a--b", "a\xff", "\xff", "e\u0301" + secret + "-", strings.Repeat("a", 65), "a\u200c" + secret} {
@@ -248,7 +273,7 @@ func TestARefusalHoldsNoCharacterOfTheText(t *testing.T) {
 		}
 		errs = append(errs, err)
 	}
-	long, _ := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MinLength: 5})
+	long, _ := identifier.NewFormat(identifier.Options{MinLength: new(int64(5))})
 	_, e := long.Parse("ab")
 	errs = append(errs, e)
 	_, e = identifier.NewProfile(identifier.ProfileOptions{Medial: "\u00ad" + secret[:2]})
@@ -343,13 +368,14 @@ func TestTextForms(t *testing.T) {
 		t.Error("a version that is none is written")
 	}
 	// A value with no exported field has a text form that is an error, so that nothing is written
-	// as {}, by value or by pointer, and nothing is read.
-	for name, v := range map[string]any{"profile": identifier.Profile{}, "parser": identifier.Parser{}, "scope": &identifier.ConfusableScope{}} {
+	// as {}, by value or by pointer, and nothing is read. A Format has none: it is made of options,
+	// and a caller does not write one.
+	for name, v := range map[string]any{"profile": identifier.Profile{}, "scope": &identifier.ConfusableScope{}} {
 		if data, err := json.Marshal(v); !errors.Is(err, identifier.ErrNoText) {
 			t.Errorf("%s is written as %s, %v", name, data, err)
 		}
 	}
-	for name, v := range map[string]any{"profile": &identifier.Profile{}, "parser": &identifier.Parser{}, "scope": &identifier.ConfusableScope{}} {
+	for name, v := range map[string]any{"profile": &identifier.Profile{}, "scope": &identifier.ConfusableScope{}} {
 		if err := json.Unmarshal([]byte(`"x"`), v); !errors.Is(err, identifier.ErrNoText) {
 			t.Errorf("%s is read: %v", name, err)
 		}
@@ -407,9 +433,9 @@ func TestDecodingIntoAUnicodeChangesNoOther(t *testing.T) {
 	}
 }
 
-// The parser's answers where the value is the text, and where it is not.
+// The format's answers where the value is the text, and where it is not.
 func TestParse(t *testing.T) {
-	p := identifier.Parser{}
+	p := identifier.Standard
 	for text, want := range map[string]string{"abc": "abc", "e\u0301": "\u00e9", "\u00e9": "\u00e9", "_a": "", "a_": "a_", "a1": "a1"} {
 		got, err := p.Parse(text)
 		if want == "" {
@@ -559,8 +585,9 @@ func TestRestrictionLevelsAndScriptsOfKnownTexts(t *testing.T) {
 	}
 }
 
-// A scope that is never made answers for the Unicode of the host, and a parser of the default
-// length is the zero parser however its length was said.
+// A scope that is never made answers for the Unicode of the host, and a format of the default
+// length answers as Standard however its length was said. The zero Format is none that a caller
+// made, and panics where it is used, naming the constructor.
 func TestTheZeroValuesAnswerAsTheHostDoes(t *testing.T) {
 	var scope identifier.ConfusableScope
 	scope.Add("p")
@@ -569,21 +596,50 @@ func TestTheZeroValuesAnswerAsTheHostDoes(t *testing.T) {
 	if want := u.Skeleton("p") == u.Skeleton("\u00fe"); collides != want {
 		t.Errorf("a zero scope on a host of %v: collision %v, want %v", u.Version(), collides, want)
 	}
-	zero, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MaxLength: identifier.DefaultMaxLength})
-	if err != nil || zero != (identifier.Parser{}) || zero.MaxLength() != 256 {
-		t.Errorf("a parser of the default length is not the zero parser: %v", err)
+	stated, err := identifier.NewFormat(identifier.Options{MaxLength: new(int64(identifier.DefaultMaxLength))})
+	if err != nil || stated.MaxLength() != 256 || identifier.Standard.MaxLength() != 256 {
+		t.Errorf("a format of the default length: %v", err)
+	}
+	long := strings.Repeat("a", 257)
+	for _, text := range []string{strings.Repeat("a", 256), long, "a!"} {
+		_, e1 := stated.Parse(text)
+		_, e2 := identifier.Standard.Parse(text)
+		if !reflect.DeepEqual(e1, e2) {
+			t.Errorf("%q: %v, and Standard %v", text, e1, e2)
+		}
+	}
+	for name, use := range map[string]func(f *identifier.Format){
+		"Parse":      func(f *identifier.Format) { _, _ = f.Parse("a") },
+		"ParseBytes": func(f *identifier.Format) { _, _ = f.ParseBytes([]byte("a"), 0, 1) },
+		"Valid":      func(f *identifier.Format) { _ = f.Valid("a") },
+		"Append":     func(f *identifier.Format) { _, _ = f.Append(nil, "a") },
+		"Writable":   func(f *identifier.Format) { _ = f.Writable("a") },
+		"MaxLength":  func(f *identifier.Format) { _ = f.MaxLength() },
+		"Profile":    func(f *identifier.Format) { _ = f.Profile() },
+		"ParseValue": func(f *identifier.Format) {
+			_, _ = identifier.ParseValue(f, "a", func(string, int, int, string) int { return 0 })
+		},
+	} {
+		func() {
+			defer func() {
+				if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), "NewFormat makes one") {
+					t.Errorf("%s of the zero Format: %v", name, r)
+				}
+			}()
+			use(new(identifier.Format))
+		}()
 	}
 }
 
-// What a parser refuses for its length names the bound that it broke.
+// What a format refuses for its length names the bound that it broke, and the length it found.
 func TestAConstraintNamesItsBound(t *testing.T) {
-	p, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MinLength: 3, MaxLength: 5})
+	p, err := identifier.NewFormat(identifier.Options{MinLength: new(int64(3)), MaxLength: new(int64(5))})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for text, want := range map[string]identifier.ConstraintError{
-		"ab":     {Constraint: identifier.MinLength, Bound: 3},
-		"abcdef": {Constraint: identifier.MaxLength, Bound: 5},
+		"ab":     {Constraint: identifier.MinLength, Count: 2, Bound: 3},
+		"abcdef": {Constraint: identifier.MaxLength, Count: 6, Bound: 5},
 	} {
 		_, err := p.Parse(text)
 		var ce *identifier.ConstraintError
@@ -595,7 +651,7 @@ func TestAConstraintNamesItsBound(t *testing.T) {
 
 // A refusal of a read is a ParserError, a *SyntaxError, a *ConstraintError or a *LimitError.
 func TestARefusalIsAParserError(t *testing.T) {
-	p, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MaxLength: 5})
+	p, err := identifier.NewFormat(identifier.Options{MaxLength: new(int64(5))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -629,10 +685,10 @@ func TestIdentifierEndStopsBeforeAMedialThatNothingFollows(t *testing.T) {
 // for its place, whatever the length options are, and never for a length.
 func TestALengthIsInCodePoints(t *testing.T) {
 	const limit = 16
-	least, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{MinLength: limit, MaxLength: limit})
+	least, err := identifier.NewFormat(identifier.Options{MinLength: new(int64(limit)), MaxLength: new(int64(limit))})
 	must(t, err)
 	const none = identifier.Constraint(255)
-	constraintOf := func(text string, p identifier.Parser) identifier.Constraint {
+	constraintOf := func(text string, p *identifier.Format) identifier.Constraint {
 		t.Helper()
 		_, err := p.Parse(text)
 		var ce *identifier.ConstraintError
@@ -665,25 +721,25 @@ func TestALengthIsInCodePoints(t *testing.T) {
 // of soft hyphens has no value under NFKC_Casefold, and a least of 1 refuses it.
 func TestALengthIsOfTheValue(t *testing.T) {
 	nfc := profileOf(t, identifier.ProfileOptions{Normalization: identifier.NFC})
-	one, err := identifier.NewParser(nfc, identifier.ParserOptions{MaxLength: 1})
+	one, err := identifier.NewFormat(identifier.Options{Profile: nfc, MaxLength: new(int64(1))})
 	must(t, err)
 	if got, err := one.Parse("e\u0301"); err != nil || got != "\u00e9" {
 		t.Errorf("e and U+0301 under a greatest of 1: %q, %v", got, err)
 	}
-	two, err := identifier.NewParser(nfc, identifier.ParserOptions{MinLength: 2})
+	two, err := identifier.NewFormat(identifier.Options{Profile: nfc, MinLength: new(int64(2))})
 	must(t, err)
 	var ce *identifier.ConstraintError
-	if _, err := two.Parse("e\u0301"); !errors.As(err, &ce) || *ce != (identifier.ConstraintError{Constraint: identifier.MinLength, Bound: 2}) {
+	if _, err := two.Parse("e\u0301"); !errors.As(err, &ce) || *ce != (identifier.ConstraintError{Constraint: identifier.MinLength, Count: 1, Bound: 2}) {
 		t.Errorf("e and U+0301 under a least of 2: %v", err)
 	}
 	fold := profileOf(t, identifier.ProfileOptions{Normalization: identifier.NFKCCasefold})
 	soft := strings.Repeat("\u00ad", 128)
-	atLeastOne, err := identifier.NewParser(fold, identifier.ParserOptions{MinLength: 1})
+	atLeastOne, err := identifier.NewFormat(identifier.Options{Profile: fold, MinLength: new(int64(1))})
 	must(t, err)
 	if _, err := atLeastOne.Parse(soft); !errors.As(err, &ce) || ce.Constraint != identifier.MinLength {
 		t.Errorf("128 soft hyphens under a least of 1: %v", err)
 	}
-	anyLength, err := identifier.NewParser(fold, identifier.ParserOptions{})
+	anyLength, err := identifier.NewFormat(identifier.Options{Profile: fold})
 	must(t, err)
 	var pe *identifier.SyntaxError
 	if _, err := anyLength.Parse(soft); !errors.As(err, &pe) || pe.Rule != identifier.RuleEmpty {
@@ -691,7 +747,7 @@ func TestALengthIsOfTheValue(t *testing.T) {
 	}
 	// A text of many code points whose value is within the greatest is read.
 	const text = 1000
-	wide, err := identifier.NewParser(fold, identifier.ParserOptions{MaxLength: 2})
+	wide, err := identifier.NewFormat(identifier.Options{Profile: fold, MaxLength: new(int64(2))})
 	must(t, err)
 	if got, err := wide.Parse("a" + strings.Repeat("\u00ad", text) + "b"); err != nil || got != "ab" {
 		t.Errorf("a, %d soft hyphens and b: %q, %v", text, got, err)
@@ -704,7 +760,7 @@ func TestALengthIsOfTheValue(t *testing.T) {
 func TestTheInputCeilingIsOfTheTextAsItIsGiven(t *testing.T) {
 	const ceiling = 8192
 	fold := profileOf(t, identifier.ProfileOptions{Normalization: identifier.NFKCCasefold})
-	p, err := identifier.NewParser(fold, identifier.ParserOptions{})
+	p, err := identifier.NewFormat(identifier.Options{Profile: fold})
 	must(t, err)
 	// 8,191 soft hyphens and a letter have a value of one, and 8,192 and a letter are over.
 	if got, err := p.Parse(strings.Repeat("\u00ad", ceiling-1) + "A"); err != nil || got != "a" {
@@ -742,7 +798,7 @@ func TestTheInputCeilingIsOfTheTextAsItIsGiven(t *testing.T) {
 	// The ceiling is no multiple of the greatest length: every greatest length refuses the same
 	// texts.
 	for _, max := range []int{1, 256, 2048} {
-		q, err := identifier.NewParser(fold, identifier.ParserOptions{MaxLength: max})
+		q, err := identifier.NewFormat(identifier.Options{Profile: fold, MaxLength: new(int64(max))})
 		must(t, err)
 		if _, err := q.Parse(strings.Repeat("a", ceiling+1)); !errors.As(err, &le) || le.Index != ceiling {
 			t.Errorf("a greatest of %d, 8,193 letters: %v", max, err)
@@ -756,7 +812,7 @@ func TestTheInputCeilingIsOfTheTextAsItIsGiven(t *testing.T) {
 // A limit holds the limit, its figure and the index, and nothing of the text; it is a ParserError
 // and no other kind, and its message says what it counts, with the figure or without it.
 func TestALimitErrorHoldsNothingOfTheText(t *testing.T) {
-	p, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{})
+	p, err := identifier.NewFormat(identifier.Options{})
 	must(t, err)
 	secret := "\u00e9\u5bc6\U0001F9E8"
 	_, err = p.Parse(strings.Repeat(secret, 3000))
@@ -792,10 +848,10 @@ func TestALimitErrorHoldsNothingOfTheText(t *testing.T) {
 // refuses at a character beyond ASCII, at bytes that are no UTF-8, or for a length.
 func TestNoRefusalHoldsACharacterOfTheTextWrittenOrEscaped(t *testing.T) {
 	secret := "\u00e9\u5bc6\U0001F9E8"
-	parsers := map[string]identifier.ParserOptions{
+	parsers := map[string]identifier.Options{
 		"default": {},
-		"least":   {MinLength: 60, MaxLength: 80},
-		"most":    {MaxLength: 4},
+		"least":   {MinLength: new(int64(60)), MaxLength: new(int64(80))},
+		"most":    {MaxLength: new(int64(4))},
 	}
 	texts := []string{
 		"1" + secret, "a" + secret, "a" + secret + "-", "e\u0301" + secret + "-", "\u00e9",
@@ -805,7 +861,8 @@ func TestNoRefusalHoldsACharacterOfTheTextWrittenOrEscaped(t *testing.T) {
 	for _, form := range []identifier.Normalization{identifier.NFC, identifier.NFKC, identifier.NoNormalization} {
 		profile := profileOf(t, identifier.ProfileOptions{Normalization: form, Medial: "-"})
 		for _, options := range parsers {
-			p, err := identifier.NewParser(profile, options)
+			options.Profile = profile
+			p, err := identifier.NewFormat(options)
 			must(t, err)
 			for _, text := range texts {
 				if _, err := p.Parse(text); err != nil {
@@ -882,7 +939,7 @@ func TestMarksInARowAreALimit(t *testing.T) {
 			identifier.NFKCCasefold, identifier.ASCIICasefold, identifier.NoNormalization} {
 			profile := profileOf(t, identifier.ProfileOptions{Normalization: form, StartBase: identifier.NoBase,
 				ContinueBase: identifier.NoBase, StartAdd: "q\u00e9\u30ab\u0301\u0903\u3099\u309b\ufffd \u20dd", Medial: "r"})
-			p, err := identifier.NewParser(profile, identifier.ParserOptions{MaxLength: identifier.UpperMaxLength})
+			p, err := identifier.NewFormat(identifier.Options{Profile: profile, MaxLength: new(int64(identifier.UpperMaxLength))})
 			must(t, err)
 			_, err = p.Parse(tc.text)
 			var le *identifier.LimitError
@@ -904,8 +961,7 @@ func TestMarksInARowAreALimit(t *testing.T) {
 // before the form, the value's length and the profile.
 func TestMarksInARowAreJudgedInTheirPlaceInTheOrder(t *testing.T) {
 	run := "q" + strings.Repeat("\u0301", 31)
-	p, err := identifier.NewParser(profileOf(t, identifier.ProfileOptions{Normalization: identifier.NFKCCasefold}),
-		identifier.ParserOptions{MinLength: 100, MaxLength: 100})
+	p, err := identifier.NewFormat(identifier.Options{Profile: profileOf(t, identifier.ProfileOptions{Normalization: identifier.NFKCCasefold}), MinLength: new(int64(100)), MaxLength: new(int64(100))})
 	must(t, err)
 	var le *identifier.LimitError
 	var pe *identifier.SyntaxError
@@ -936,7 +992,7 @@ func TestMarksInARowAreJudgedInTheirPlaceInTheOrder(t *testing.T) {
 	}
 	// A run that NFC would compose is refused all the same, and a text of runs of 30 is not.
 	nfc := profileOf(t, identifier.ProfileOptions{})
-	q, err := identifier.NewParser(nfc, identifier.ParserOptions{})
+	q, err := identifier.NewFormat(identifier.Options{Profile: nfc})
 	must(t, err)
 	if _, err := q.Parse("e" + strings.Repeat("\u0301", 31)); !errors.As(err, &le) || le.Index != 1 {
 		t.Errorf("e and 31 acute accents: %v", err)
@@ -954,7 +1010,7 @@ func TestMarksInARowAreJudgedInTheirPlaceInTheOrder(t *testing.T) {
 
 // The message of a limit of marks says the figure and where, and none of the text.
 func TestAMarksInARowErrorHoldsNothingOfTheText(t *testing.T) {
-	p, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{})
+	p, err := identifier.NewFormat(identifier.Options{})
 	must(t, err)
 	_, err = p.Parse("\u00e9" + strings.Repeat("\u0301", 31))
 	var le *identifier.LimitError
@@ -992,8 +1048,7 @@ func TestAMarksInARowErrorHoldsNothingOfTheText(t *testing.T) {
 // by eight, by sixteen, and one at a time, and each ends a run.
 func TestARunIsEndedByAsciiOfEveryLength(t *testing.T) {
 	mark := func(n int) string { return strings.Repeat("\u0301", n) }
-	p, err := identifier.NewParser(profileOf(t, identifier.ProfileOptions{Normalization: identifier.NoNormalization}),
-		identifier.ParserOptions{MaxLength: identifier.UpperMaxLength})
+	p, err := identifier.NewFormat(identifier.Options{Profile: profileOf(t, identifier.ProfileOptions{Normalization: identifier.NoNormalization}), MaxLength: new(int64(identifier.UpperMaxLength))})
 	must(t, err)
 	for _, runs := range [][2]int{{15, 16}, {16, 16}, {20, 20}, {30, 30}} {
 		for _, letters := range []int{1, 7, 8, 9, 15, 16, 17, 24} {
@@ -1027,7 +1082,7 @@ func TestARunIsJudgedBeforeEveryForm(t *testing.T) {
 		if identifier.NoNormalization != tc.form && tc.form.Apply(tc.text) == tc.text {
 			t.Fatalf("%v does not change %q", tc.form, tc.text)
 		}
-		p, err := identifier.NewParser(profileOf(t, identifier.ProfileOptions{Normalization: tc.form}), identifier.ParserOptions{})
+		p, err := identifier.NewFormat(identifier.Options{Profile: profileOf(t, identifier.ProfileOptions{Normalization: tc.form})})
 		must(t, err)
 		if n := testing.AllocsPerRun(20, func() { _ = p.Valid(tc.text) }); n != 0 {
 			t.Errorf("%v: Valid of a run allocates %v", tc.form, n)
@@ -1039,7 +1094,7 @@ func TestARunIsJudgedBeforeEveryForm(t *testing.T) {
 // lengthens to 57 marks in a row, is refused when it is read again.
 func TestAValueWhoseFormLengthenedARunIsRefusedWhenReadAgain(t *testing.T) {
 	profile := profileOf(t, identifier.ProfileOptions{Normalization: identifier.NFKC, StartAdd: "\u3099"})
-	p, err := identifier.NewParser(profile, identifier.ParserOptions{MaxLength: identifier.UpperMaxLength})
+	p, err := identifier.NewFormat(identifier.Options{Profile: profile, MaxLength: new(int64(identifier.UpperMaxLength))})
 	must(t, err)
 	text := "\uff9e\uff9f\u034e" + strings.Repeat("\u0344", 27)
 	value, err := p.Parse(text)
@@ -1049,5 +1104,81 @@ func TestAValueWhoseFormLengthenedARunIsRefusedWhenReadAgain(t *testing.T) {
 	var le *identifier.LimitError
 	if _, err := p.Parse(value); !errors.As(err, &le) || le.Limit != identifier.LimitMarksInARow || le.Index != 0 {
 		t.Errorf("the value of %d code points read again: %v", len([]rune(value)), err)
+	}
+}
+
+// The library's own refusal of a length holds the value's length in code points beside the bound,
+// whatever its UTF-8 or the place of the range: a character beyond U+FFFF is one code point, of
+// four bytes. A read of the text, of a range of a larger one and of octets, and the write, count
+// alike, and the count is of the value the form made. The check and the quiet read make no error.
+func TestALengthRefusalCountsCodePoints(t *testing.T) {
+	math := "\U0001D400" // MATHEMATICAL BOLD CAPITAL A, an XID_Start of four bytes.
+	short, err := identifier.NewFormat(identifier.Options{MinLength: new(int64(4)), MaxLength: new(int64(6))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fold, err := identifier.NewProfile(identifier.ProfileOptions{Normalization: identifier.NFKCCasefold})
+	if err != nil {
+		t.Fatal(err)
+	}
+	folding, err := identifier.NewFormat(identifier.Options{Profile: fold, MaxLength: new(int64(2))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	compat, err := identifier.NewFormat(identifier.Options{
+		Profile: profileOf(t, identifier.ProfileOptions{Normalization: identifier.NFKC}), MaxLength: new(int64(17))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const pad = "\u00e9 "
+	for _, tc := range []struct {
+		f    *identifier.Format
+		text string
+		want identifier.ConstraintError
+	}{
+		{short, strings.Repeat(math, 3), identifier.ConstraintError{Constraint: identifier.MinLength, Count: 3, Bound: 4}},
+		{short, strings.Repeat(math, 7), identifier.ConstraintError{Constraint: identifier.MaxLength, Count: 7, Bound: 6}},
+		{short, "a" + strings.Repeat(math, 9) + "\U0001F600", identifier.ConstraintError{Constraint: identifier.MaxLength,
+			Count: 11, Bound: 6}},
+		// U+1D400 folds to "a" under NFKC_CASEFOLD, U+00AD to nothing: the count is the value's.
+		{folding, math + "\u00ad" + math + "\U0001D401",
+			identifier.ConstraintError{Constraint: identifier.MaxLength, Count: 3, Bound: 2}},
+		{identifier.Standard, strings.Repeat(math, 257), identifier.ConstraintError{Constraint: identifier.MaxLength,
+			Count: 257, Bound: 256}},
+		// U+FDFA is one code point of three bytes, and NFKC makes 18 of it: the hub's case
+		// choice-lengths.the-value-grown.4.
+		{compat, "\ufdfa", identifier.ConstraintError{Constraint: identifier.MaxLength, Count: 18, Bound: 17}},
+	} {
+		whole := pad + tc.text + pad
+		octets := []byte(whole)
+		from, to := len(pad), len(pad)+len(tc.text)
+		for by, read := range map[string]func() error{
+			"Parse":       func() error { _, err := tc.f.Parse(tc.text); return err },
+			"ParseRange":  func() error { _, err := tc.f.ParseRange(whole, from, to); return err },
+			"ParseBytes":  func() error { _, err := tc.f.ParseBytes(octets, from, to); return err },
+			"ParseString": func() error { _, err := tc.f.ParseStringRange(whole, from, to); return err },
+			"ParseValue": func() error {
+				_, err := identifier.ParseValueBytes(tc.f, octets, from, to, func(string, int, int, string) int { return 0 })
+				return err
+			},
+			"Append": func() error {
+				dst, err := tc.f.Append([]byte("x"), tc.text)
+				if string(dst) != "x" {
+					t.Errorf("Append of a text refused wrote %q", dst)
+				}
+				return err
+			},
+		} {
+			var ce *identifier.ConstraintError
+			if err := read(); !errors.As(err, &ce) || *ce != tc.want {
+				t.Errorf("%s of %d bytes: %v, want %+v", by, len(tc.text), err, tc.want)
+			}
+		}
+		if tc.f.Valid(tc.text) || tc.f.ValidBytes(octets, from, to) {
+			t.Errorf("a text of %d bytes is valid", len(tc.text))
+		}
+		if _, ok := tc.f.TryParseRange(whole, from, to); ok {
+			t.Errorf("TryParseRange of %d bytes reads", len(tc.text))
+		}
 	}
 }

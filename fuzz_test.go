@@ -2,6 +2,7 @@ package identifier_test
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode"
@@ -45,13 +46,13 @@ func FuzzRead(f *testing.F) {
 		if again, err := identifier.NewProfile(profile.Options()); err != nil || again != profile {
 			t.Fatalf("%+v: the options of the profile make %v, %v", o, again, err)
 		}
-		parser, err := identifier.NewParser(profile, identifier.ParserOptions{MinLength: int(min) % 300, MaxLength: int(max) % 2100})
+		parser, err := identifier.NewFormat(identifier.Options{Profile: profile, MinLength: new(int64(int(min) % 300)), MaxLength: new(int64(int(max) % 2100))})
 		if err != nil {
 			var oe *identifier.OptionError
 			if !errors.As(err, &oe) {
 				t.Fatalf("%v", err)
 			}
-			parser, _ = identifier.NewParser(profile, identifier.ParserOptions{})
+			parser, _ = identifier.NewFormat(identifier.Options{Profile: profile})
 		}
 		value, err := parser.Parse(text)
 		// A text that is UTF-8 and within the ceiling is refused for a run of marks where the
@@ -65,14 +66,15 @@ func FuzzRead(f *testing.F) {
 		if parser.Valid(text) != (err == nil) {
 			t.Fatalf("%q: Valid and Parse part", text)
 		}
+		agree(t, parser, text, value, err)
 		form := profile.Normalization()
 		if err == nil {
 			if form.Apply(text) != value || form.Apply(value) != value || !form.IsNormalized(value) {
 				t.Fatalf("%q: the value %q is not the form of the text, or is not in it", text, value)
 			}
-			// The value is read again by a parser of no least length and the greatest greatest: a
-			// form may make a text shorter than it, and the parser may have been raised.
-			plain, _ := identifier.NewParser(profile, identifier.ParserOptions{MaxLength: identifier.UpperMaxLength})
+			// The value is read again by a format of no least length and the greatest greatest: a
+			// form may make a text shorter than it, and the format may have been raised.
+			plain, _ := identifier.NewFormat(identifier.Options{Profile: profile, MaxLength: new(int64(identifier.UpperMaxLength))})
 			if at, found := runOfMarksOracle(value); found {
 				// A form may lengthen a run past 30 that the text, as written, did not have, and
 				// the count is of the text as written (the hub's docs/answers.md, Marks in a
@@ -104,9 +106,9 @@ func FuzzRead(f *testing.F) {
 				if !utf8.ValidString(text) {
 					t.Fatalf("%q: refused for a length, and is no UTF-8", text)
 				}
-				if n := codePoints(form.Apply(text)); ce.Constraint == identifier.MaxLength && n <= ce.Bound ||
-					ce.Constraint == identifier.MinLength && n >= ce.Bound {
-					t.Fatalf("%q: refused for its length by %v", text, ce)
+				if n := int64(codePoints(form.Apply(text))); ce.Constraint == identifier.MaxLength && n <= ce.Bound ||
+					ce.Constraint == identifier.MinLength && n >= ce.Bound || ce.Count != n {
+					t.Fatalf("%q: refused for its length by %+v, of a value of %d code points", text, *ce, n)
 				}
 			case errors.As(err, &le):
 				if n := codePoints(text); le.Limit == identifier.LimitMarksInARow {
@@ -132,8 +134,8 @@ func FuzzRead(f *testing.F) {
 				t.Fatalf("%q: %v", text, err)
 			}
 			if ce == nil && le == nil && utf8.ValidString(text) {
-				// A text that no length refuses has a value of a length that the parser admits.
-				if n := codePoints(form.Apply(text)); n < parser.MinLength() || n > parser.MaxLength() {
+				// A text that no length refuses has a value of a length that the format admits.
+				if n := int64(codePoints(form.Apply(text))); n < parser.MinLength() || n > parser.MaxLength() {
 					t.Fatalf("%q: of %d code points in its value, and refused for no length", text, n)
 				}
 			}
@@ -143,12 +145,12 @@ func FuzzRead(f *testing.F) {
 				}
 			}
 		}
-		// A violation of a text in its form agrees with the parser where the text is within the
-		// lengths, and has no run of marks that the parser refuses and Violation does not.
+		// A violation of a text in its form agrees with the format where the text is within the
+		// lengths, and has no run of marks that the format refuses and Violation does not.
 		_, longRun := runOfMarksOracle(text)
 		if codePoints(text) <= identifier.DefaultMaxLength && utf8.ValidString(text) && !longRun && form.IsNormalized(text) {
 			_, violated := profile.Violation(text)
-			def, _ := identifier.NewParser(profile, identifier.ParserOptions{})
+			def, _ := identifier.NewFormat(identifier.Options{Profile: profile})
 			if _, perr := def.Parse(text); violated != (perr != nil) {
 				t.Fatalf("%q: Violation says %v, Parse says %v", text, violated, perr)
 			}
@@ -286,5 +288,53 @@ func TestCodePointsOfTheFuzzOracle(t *testing.T) {
 		if got := codePoints(text); got != want {
 			t.Errorf("%q: %d, want %d", text, got, want)
 		}
+	}
+}
+
+// agree holds every read and the write of a format to Parse's answer of a text: the reads of a
+// range of a larger text and of its octets, with every index moved by where the range starts, the
+// quiet reads, the checks, the value function, the read of the text as given and its write.
+func agree(t *testing.T, f *identifier.Format, text, value string, err error) {
+	t.Helper()
+	const pad = "\u0301x"
+	whole := pad + text + pad
+	from, to := len(pad), len(pad)+len(text)
+	want := func(by string, got string, gotErr error, shift int, answer string) {
+		t.Helper()
+		if (gotErr == nil) != (err == nil) || gotErr == nil && got != answer ||
+			gotErr != nil && (got != "" || !reflect.DeepEqual(gotErr, shifted(err, shift))) {
+			t.Fatalf("%q: %s answers %q, %v, and Parse %q, %v", text, by, got, gotErr, value, err)
+		}
+	}
+	got, e := f.ParseRange(whole, from, to)
+	want("ParseRange", got, e, from, value)
+	got, e = f.ParseBytes([]byte(whole), from, to)
+	want("ParseBytes", got, e, from, value)
+	got, e = f.ParseString(text)
+	want("ParseString", got, e, 0, text)
+	got, e = f.ParseStringBytes([]byte(whole), from, to)
+	want("ParseStringBytes", got, e, from, text)
+	got, e = identifier.ParseValueRange(f, whole, from, to, func(_ string, _, _ int, id string) string { return id })
+	want("ParseValueRange", got, e, from, value)
+	written, e := f.Append([]byte("x"), text)
+	if e != nil && string(written) != "x" {
+		t.Fatalf("%q: a refused write wrote %q", text, written)
+	}
+	if e == nil {
+		written = written[1:]
+	} else {
+		written = nil
+	}
+	want("Append", string(written), e, 0, text)
+	for by, ok := range map[string]bool{
+		"ValidRange": f.ValidRange(whole, from, to), "ValidBytes": f.ValidBytes([]byte(whole), from, to),
+		"Writable": f.Writable(text),
+	} {
+		if ok != (err == nil) {
+			t.Fatalf("%q: %s answers %v, and Parse %v", text, by, ok, err)
+		}
+	}
+	if got, ok := f.TryParseBytes([]byte(whole), from, to); ok != (err == nil) || got != value {
+		t.Fatalf("%q: TryParseBytes answers %q, %v, and Parse %q, %v", text, got, ok, value, err)
 	}
 }

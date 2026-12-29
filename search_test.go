@@ -29,12 +29,12 @@ func textOf(q searched, run string) string {
 
 func searchedQuestions() []searched {
 	u := identifier.Runtime()
-	parser := func(form identifier.Normalization) identifier.Parser {
+	parser := func(form identifier.Normalization) *identifier.Format {
 		p, err := identifier.NewProfile(identifier.ProfileOptions{Normalization: form})
 		if err != nil {
 			panic(err)
 		}
-		q, err := identifier.NewParser(p, identifier.ParserOptions{MaxLength: identifier.UpperMaxLength})
+		q, err := identifier.NewFormat(identifier.Options{Profile: p, MaxLength: new(int64(identifier.UpperMaxLength))})
 		if err != nil {
 			panic(err)
 		}

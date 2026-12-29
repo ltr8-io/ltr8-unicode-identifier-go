@@ -4,13 +4,13 @@ import "errors"
 
 // The values of this package that are named have a text form, which encoding/json and the other
 // encoders of the standard library use: a number would say nothing of a version or a rule. A struct
-// with no exported field would be written as {}, and read from anything, so a Profile, a Parser, a
+// with no exported field would be written as {}, and read from anything, so a Profile, a
 // ConfusableScope and a Unicode have a MarshalText and an UnmarshalText of their own: a Unicode's
 // is its version, and the rest answer an error, since each is made of options or of a table and has
 // no text.
 //
 // UnmarshalText of every type reads no more than DefaultMaxLength bytes: a longer text is refused
-// before it is read, as a parser refuses one.
+// before it is read, as a format refuses one.
 
 // ErrText is what an UnmarshalText answers for a text that is no value of the type.
 var ErrText = errors.New("identifier: the text is no value of the type")

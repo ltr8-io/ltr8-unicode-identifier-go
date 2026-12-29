@@ -87,7 +87,7 @@ func formatText(f fmt.State, verb rune, text string) {
 	_, _ = f.Write([]byte(text))
 }
 
-// A Constraint is the option of a parser that refused a text for its length. Its zero value is
+// A Constraint is the option of a format that refused a text for its length. Its zero value is
 // MinLength. A minor version may add a constraint, so a switch over a Constraint has a default.
 type Constraint uint8
 
@@ -110,8 +110,9 @@ func (c Constraint) String() string {
 	return "Constraint(" + itoa(int(c)) + ")"
 }
 
-// A SyntaxError is the refusal of a text that is no identifier of the parser's profile. It is what
-// Parse answers, as the *SyntaxError itself and never wrapped, and errors.As finds it.
+// A SyntaxError is the refusal of a text that is no identifier of the format's profile. It is what
+// a read or a write of a format with no refusal of the caller's answers, as the *SyntaxError
+// itself and never wrapped, and errors.As finds it.
 //
 // A SyntaxError holds the rule and the index and no character of the text: what a log of it writes
 // is never what a user typed, however it is printed, and encoding/json writes the same fields.
@@ -121,9 +122,10 @@ func (c Constraint) String() string {
 // character refused: the last place at which the form of the text before it is no more than the
 // value up to the refusal, so that a run the form composes or reorders as one is answered by its
 // start, and a character the form deletes is passed over to the next. A caller that wants the
-// value makes it, with profile.Normalization().Apply(text) and Profile.Violation of it.
+// value gives the format a [ReadRefusal], or makes it with profile.Normalization().Apply(text)
+// and Profile.Violation of it.
 type SyntaxError struct {
-	// Rule is one of the six that a parser gives.
+	// Rule is one of the six that a format gives.
 	Rule Rule
 	// Index is where the character refused starts in the text, in bytes. It is 0 for an empty
 	// value.
@@ -157,17 +159,23 @@ func (e *SyntaxError) Error() string {
 // Format writes Error for every verb, so that no %+v or %#v prints more than the message.
 func (e *SyntaxError) Format(f fmt.State, verb rune) { formatText(f, verb, e.Error()) }
 
-// A ConstraintError is the refusal of a value for its length, which the parser declines whatever
-// the value holds: `1` under a MinLength of 2 is refused for its length. It is what Parse answers,
-// the *ConstraintError itself and never wrapped. The length is in code points of the value, which
-// is what the profile's form makes of the text.
+// A ConstraintError is the refusal of a value for its length, which the format declines whatever
+// the value holds: `1` under a MinLength of 2 is refused for its length. It is what a format
+// answers, the *ConstraintError itself and never wrapped. The length is in code points of the
+// value, which is what the profile's form makes of the text.
 type ConstraintError struct {
 	// Constraint is the option that was broken.
 	Constraint Constraint
+	// Count is the length of the value in code points, the figure that Bound refused: of a read,
+	// the value the text read makes, and of a write, the value of the text it would have written,
+	// which is the same. The error counts the value whole, once it is refused; a check and a quiet
+	// read count no further than the judgement needs, and make no error. Of a constraint that is
+	// no length it is -1. A caller that builds the error sets Count, since Go's zero value is 0.
+	Count int64
 	// Bound is the least or the greatest length, whichever Constraint names, in code points. It is
 	// the option's figure and nothing of the text. A caller that builds the error sets Bound, since
 	// Go's zero value is 0, and -1 means none.
-	Bound int
+	Bound int64
 }
 
 // A Limit is a bound that no option moves, which a text is past: a caller must store the value
@@ -186,17 +194,17 @@ const (
 	LimitMarksInARow Limit = "MARKS_IN_A_ROW"
 )
 
-// inputCeiling is the most code points of a text that a parser reads, counted before the text is
+// inputCeiling is the most code points of a text that a format reads, counted before the text is
 // put in the profile's form. No option sets or moves it.
 const inputCeiling = 8192
 
-// maxMarksInARow is the most marks in a row that a parser reads, counted in the text as it is given
+// maxMarksInARow is the most marks in a row that a format reads, counted in the text as it is given
 // and before it is put in the profile's form. No option sets or moves it.
 const maxMarksInARow = 30
 
 // A LimitError is the refusal of a text that is past a [Limit]. It holds nothing of the text, and
 // its message quotes none of it, so it is safe to log: the limit, its figure and an index. It is
-// what Parse answers, the *LimitError itself and never wrapped.
+// what a format answers, the *LimitError itself and never wrapped.
 type LimitError struct {
 	// Limit is the limit that the text is past.
 	Limit Limit
@@ -237,10 +245,10 @@ func (e *LimitError) Error() string {
 // Format writes Error for every verb.
 func (e *LimitError) Format(f fmt.State, verb rune) { formatText(f, verb, e.Error()) }
 
-// A ParserError is a refusal of a read: a [*SyntaxError], a [*ConstraintError] or a [*LimitError],
-// and no other type implements it. A caller finds any with errors.As and a pointer to a
-// ParserError. A later version may add a kind of refusal, so a type switch over a ParserError has
-// a default.
+// A ParserError is a refusal of a read or a write of a [Format] with no refusal of the caller's: a
+// [*SyntaxError], a [*ConstraintError] or a [*LimitError], and no other type implements it. A
+// caller finds any with errors.As and a pointer to a ParserError. A later version may add a kind of
+// refusal, so a type switch over a ParserError has a default.
 type ParserError interface {
 	error
 	parserError()
@@ -256,15 +264,15 @@ func (e *ConstraintError) Error() string {
 		return "identifier: the value's length is refused by " + e.Constraint.String()
 	}
 	if e.Constraint == MinLength {
-		return "identifier: the value is shorter than " + itoa(e.Bound) + " code points"
+		return "identifier: the value is shorter than " + strconv.FormatInt(e.Bound, 10) + " code points"
 	}
-	return "identifier: the value is longer than " + itoa(e.Bound) + " code points"
+	return "identifier: the value is longer than " + strconv.FormatInt(e.Bound, 10) + " code points"
 }
 
 // Format writes Error for every verb.
 func (e *ConstraintError) Format(f fmt.State, verb rune) { formatText(f, verb, e.Error()) }
 
-// An OptionError is the refusal of options that make no profile or no parser, other than for a
+// An OptionError is the refusal of options that make no profile or no format, other than for a
 // profile that is incoherent: a base, a form or a length that is none, a set of characters that is
 // no UTF-8, or a pair of lengths that admit nothing. It is the caller's error.
 type OptionError struct {

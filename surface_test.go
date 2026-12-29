@@ -24,8 +24,13 @@ var wantSurface = []string{
 	"ConfusableScope.MarshalText", "ConfusableScope.UnmarshalText", "Constraint",
 	"Constraint.MarshalText", "Constraint.String", "Constraint.UnmarshalText", "ConstraintError",
 	"ConstraintError.Constraint", "ConstraintError.Error", "ConstraintError.Format",
-	"ConstraintError.Bound", "DefaultMaxLength", "DualJoining", "ErrNoText", "ErrText",
-	"ErrVersion", "EuropeanNumber", "EuropeanSeparator", "EuropeanTerminator", "FirstStrongIsolate",
+	"ConstraintError.Bound", "ConstraintError.Count", "DefaultMaxLength", "DualJoining", "ErrNoText", "ErrText",
+	"ErrVersion", "EuropeanNumber", "EuropeanSeparator", "EuropeanTerminator", "FirstStrongIsolate", "Format",
+	"Format.Append", "Format.MaxLength", "Format.MinLength", "Format.Parse", "Format.ParseBytes",
+	"Format.ParseRange", "Format.ParseString", "Format.ParseStringBytes", "Format.ParseStringRange",
+	"Format.Profile", "Format.TryParse", "Format.TryParseBytes", "Format.TryParseRange",
+	"Format.TryParseString", "Format.TryParseStringBytes", "Format.TryParseStringRange", "Format.Valid",
+	"Format.ValidBytes", "Format.ValidRange", "Format.Writable",
 	"HighlyRestrictive", "HostVersion", "ID", "IsDefaultIgnorable", "IsIDContinue", "IsIDStart",
 	"IsPatternWhitespace", "IsVirama", "IsWhitespace", "IsXIDContinue", "IsXIDStart", "JoinCausing",
 	"JoinerPermitted", "JoiningType", "JoiningType.MarshalText", "JoiningType.String",
@@ -33,15 +38,14 @@ var wantSurface = []string{
 	"LeftToRightEmbedding", "LeftToRightIsolate", "LeftToRightOverride", "Limit", "LimitError", "LimitError.Bound", "LimitError.Error",
 	"LimitError.Format", "LimitError.Index", "LimitError.Limit", "LimitInputLength", "LimitMarksInARow", "MaxLength", "MinLength",
 	"MinimallyRestrictive", "ModeratelyRestrictive", "NFC", "NFD", "NFKC", "NFKCCasefold", "NFKD",
-	"NewParser", "NewProfile", "NoBase", "NoNormalization", "NonJoining", "NonspacingMark",
+	"NewFormat", "NewProfile", "NoBase", "NoNormalization", "NonJoining", "NonspacingMark",
 	"Normalization", "Normalization.Apply", "Normalization.IsNormalized",
 	"Normalization.MarshalText", "Normalization.String", "Normalization.UnmarshalText", "Of",
 	"OptionError", "OptionError.Detail", "OptionError.Error", "OptionError.Format",
-	"OptionError.Option", "OtherNeutral", "ParagraphSeparator", "ParserError", "SyntaxError", "SyntaxError.Error",
+	"OptionError.Option", "Options", "Options.MaxLength", "Options.MinLength", "Options.Profile",
+	"Options.ReadRefusal", "Options.WriteRefusal", "ParseValue", "ParseValueBytes", "ParseValueRange", "OtherNeutral", "ParagraphSeparator", "ParserError", "SyntaxError", "SyntaxError.Error",
 	"SyntaxError.Format", "SyntaxError.Index", "SyntaxError.Rule",
-	"ParseVersion", "Parser", "Parser.MarshalText", "Parser.MaxLength",
-	"Parser.MinLength", "Parser.Parse", "Parser.Profile", "Parser.UnmarshalText", "Parser.Valid",
-	"ParserOptions", "ParserOptions.MaxLength", "ParserOptions.MinLength", "PopDirectionalFormat",
+	"ParseVersion", "PopDirectionalFormat",
 	"PopDirectionalIsolate", "Profile", "Profile.Adds", "Profile.IdentifierEnd",
 	"Profile.IsContinue", "Profile.IsIdentifierCharacter", "Profile.IsMedial", "Profile.IsStart",
 	"Profile.MarshalText", "Profile.Normalization", "Profile.Options", "Profile.UnmarshalText",
@@ -52,20 +56,21 @@ var wantSurface = []string{
 	"RestrictionLevel", "RestrictionLevel.MarshalText", "RestrictionLevel.RestrictsCharacters",
 	"RestrictionLevel.RestrictsScripts", "RestrictionLevel.String",
 	"RestrictionLevel.UnmarshalText", "RightJoining", "RightToLeft", "RightToLeftEmbedding",
-	"RightToLeftIsolate", "RightToLeftOverride", "Rule", "Rule.MarshalText", "Rule.String",
+	"RightToLeftIsolate", "RightToLeftOverride", "ReadRefusal", "Rule", "Rule.MarshalText", "Rule.String",
 	"Rule.UnmarshalText", "RuleEmpty", "RuleEmptyStartSet", "RuleInvisibleAddition",
 	"RuleJoinerOutOfContext", "RuleMedialAfterMedial", "RuleMedialAlsoStartOrContinue",
 	"RuleMedialAtEnd", "RuleNotIdentifierCharacter", "RuleNotNormalized", "RuleNotStartCharacter",
 	"RuleRestrictedCharacter", "Runtime", "Script", "ScriptNamed", "ScriptOf", "SegmentSeparator",
-	"SingleScript", "Transparent", "Unicode", "Unicode.Admits", "Unicode.AdmitsAlso",
+	"SingleScript", "Standard", "Transparent", "TryParseValue", "TryParseValueBytes",
+	"TryParseValueRange", "Unicode", "Unicode.Admits", "Unicode.AdmitsAlso",
 	"Unicode.AdmitsIn", "Unicode.Confusable", "Unicode.FirstCollision",
 	"Unicode.IsIdentifierAllowed", "Unicode.MarshalText", "Unicode.NewConfusableScope",
 	"Unicode.RestrictedCharacter", "Unicode.RestrictionLevel", "Unicode.RestrictionLevelIn",
 	"Unicode.ScriptExtensions", "Unicode.Scripts", "Unicode.Skeleton", "Unicode.UnmarshalText",
 	"Unicode.Version", "Unrestricted", "UpperMaxLength", "V15_0", "V15_1", "V16_0", "V17_0",
-	"V18_0", "Version", "Version.MarshalText", "Version.String", "Version.UnmarshalText",
+	"V18_0", "Value", "Version", "Version.MarshalText", "Version.String", "Version.UnmarshalText",
 	"Versions", "Violation", "Violation.CodePoint", "Violation.Format", "Violation.Index",
-	"Violation.Rule", "Violation.String", "WhiteSpace", "XID", "ZWJ", "ZWNJ",
+	"Violation.Rule", "Violation.String", "WhiteSpace", "WriteRefusal", "XID", "ZWJ", "ZWNJ",
 }
 
 func sources(t *testing.T) []*ast.File {
@@ -205,8 +210,8 @@ func TestTheDependenciesAreTheFamilyAndNormalization(t *testing.T) {
 	if len(imports) == 0 {
 		t.Error("nothing imports the normalization")
 	}
-	if !counting["parser.go"] || len(counting) != 1 {
-		t.Errorf("the library's files that import ltr8-unicode-units are %v, want parser.go alone", counting)
+	if !counting["scan.go"] || len(counting) != 1 {
+		t.Errorf("the library's files that import ltr8-unicode-units are %v, want scan.go alone", counting)
 	}
 	mod, err := os.ReadFile("go.mod")
 	if err != nil {

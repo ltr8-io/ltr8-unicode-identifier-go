@@ -3,6 +3,75 @@
 What each version of `ltr8.io/unicode-identifier` changed. Its `MAJOR.MINOR` is the project's, the
 same in every port; its patch is this port's own.
 
+## Unreleased
+
+The parser becomes a format, which reads and writes an identifier under one set of options, for
+ltr8-io/ltr8-io-standards#99. Against 1.1.0 it removes released names; each break is listed here.
+
+What a caller of 1.1.0 loses:
+
+- `Parser`, with its `Parse`, `Valid`, `Profile`, `MinLength`, `MaxLength`, `MarshalText` and
+  `UnmarshalText`; `NewParser`; and `ParserOptions`.
+- The zero `Parser`, which read as the default parser. The zero `Format` panics in every method,
+  and `Standard` is the format of no option.
+- `==` of two parsers. A `Format` is used as a `*Format`, and two of them do not compare: they are
+  compared by their accessors.
+
+What it gains:
+
+- `Format`, used as a `*Format`: one immutable value that reads an identifier and writes one, made
+  by `NewFormat` from `Options`: `Profile`, `MinLength` and `MaxLength`, each an `*int64` and nil
+  where unset, and `ReadRefusal` and `WriteRefusal`. `Standard` is the format of the zero `Profile`
+  and no other option. `Profile()`, `MinLength()` and `MaxLength()` answer what holds in a format,
+  the defaults among it.
+- Its reads, each of a `string`, a range of one and a range of a `[]byte`: `Parse`, `ParseRange`
+  and `ParseBytes`, of the identifier; `TryParse` and its two, which answer `false` and make no
+  error where the read refuses; `ParseString` and its two, which answer the text as given, judged
+  as `Parse` judges it, and `TryParseString` and its two; and `Valid`, `ValidRange` and
+  `ValidBytes`. An index of a range counts from the start of the text given. A read of octets
+  judges the limits where the octets are. A range out of the text panics before any octet is read,
+  and of a `[]byte` past its length, whatever its capacity.
+- `ParseValue`, `ParseValueRange` and `ParseValueBytes`, and a `TryParseValue` of each, with the
+  function type `Value`: a value of the caller's, made of the text, the range and the identifier,
+  called only once the text is read.
+- Its write, `Append`, which appends a text to a `[]byte` where `ParseString` reads it, with
+  `Writable`; the format has one write, so it takes the bare names. What a format writes its read
+  reads back as the same text and identifier, and what its read would refuse the write refuses
+  alike; an identifier whose form lengthened a run of
+  marks past 30 is the one exception. A refused write answers the destination as it was.
+- `ReadRefusal` and `WriteRefusal`, interfaces whose methods make the error a refused read or write
+  returns, each handed the format: a read's `Syntax`, `Length` and `Limit` the very string the read
+  was given and its range, of octets the array to the range's end as a string, `Syntax` the value
+  the form made and the index in it, and `Length` the count in code points and the bound; a
+  write's `Syntax` and `Limit` the caller's own string, and `Length` no text. A nil one is the
+  library's errors; a nil pointer of the caller's type is the caller's, and is called. A refusal
+  that answers a nil error panics.
+
+What it must change:
+
+- Each removed call becomes a call on a format, and the README's table, From 1.1.0, gives the one
+  for each. `ParserOptions{MaxLength: 256}` becomes `Options{MaxLength: new(int64(256))}`. The
+  format beside an error of `NewFormat` is nil, where the `Parser` beside one was the zero one.
+- A `MaxLength` of 0 is a length set, and `NewFormat` refuses it, as it does any below 1: 1.1.0
+  read it as the default, 256. A nil `MaxLength` is the default. The hub's cases
+  `options.lengths.1`, `.11` and `.15` state the refusal, which the Allowed differences of the
+  hub's cases let the Go of 1.1.0 read as the default; `options.lengths.12`, of a `MinLength` of
+  -1 beside it, both refuse for the `MinLength`.
+- `Parser.MarshalText` answered an error, so that `encoding/json` wrote no parser. A `Format` has
+  no text form: `encoding/json` writes a `*Format` as `{}`, and reads `{}` into a `*Format` field as
+  a new zero `Format`, which panics at its first use. A struct that holds a format is no type to
+  decode untrusted JSON into: a caller decodes the options, and makes the format with `NewFormat`.
+- `ConstraintError.Bound` is an `int64`, and was an `int`. `MinLength()` and `MaxLength()` answer an
+  `int64`, and answered an `int`.
+- `ConstraintError` holds `Count`, an `int64` before `Bound`: the value's length in code points,
+  which the bound refused, of a read and of a write alike, and -1 of a constraint that is no length.
+  So `*ce == identifier.ConstraintError{Constraint: c, Bound: b}` no longer holds of a refusal; a
+  caller compares `Constraint` and `Bound`, or sets `Count`. The error is 24 bytes, and was 16. The
+  limits, `*LimitError`, are unchanged.
+
+No answer of a read changed but those of a `MaxLength` of 0: every text is read or refused as 1.1.0
+read or refused it, for the same reason at the same index.
+
 ## 1.1.0 - 2026-12-17
 
 The first release. It answers the identifier properties of UAX #31, the normalization forms of
