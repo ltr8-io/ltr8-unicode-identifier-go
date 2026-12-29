@@ -1182,3 +1182,37 @@ func TestALengthRefusalCountsCodePoints(t *testing.T) {
 		}
 	}
 }
+
+// A script is found by its long name, in any case of ASCII, and by nothing else: no short name,
+// and no writing system of UTS #39 that no character has as its script.
+func TestAScriptIsFoundByItsLongName(t *testing.T) {
+	for name, want := range map[string]identifier.Script{"Latin": "Latin", "latin": "Latin",
+		"OLD_ITALIC": "Old_Italic", "old_italic": "Old_Italic", "Han": "Han"} {
+		if got, ok := identifier.ScriptNamed(name); !ok || got != want {
+			t.Errorf("ScriptNamed(%q) = %q, %v, want %q", name, got, ok, want)
+		}
+	}
+	for _, name := range []string{"Latn", "Jpan", "Kore", "Hanb", "", "Latin ", "Lat\u0131n"} {
+		if got, ok := identifier.ScriptNamed(name); ok {
+			t.Errorf("ScriptNamed(%q) = %q, want none", name, got)
+		}
+	}
+}
+
+// A text that names no value of a type is refused by its UnmarshalText as ErrText, and so is one
+// longer than DefaultMaxLength.
+func TestATextThatNamesNoValueIsErrText(t *testing.T) {
+	var v identifier.Version
+	var b identifier.Base
+	for _, text := range []string{"16", "x", strings.Repeat("1", 300)} {
+		if err := v.UnmarshalText([]byte(text)); err != identifier.ErrText {
+			t.Errorf("a Version of %.10q: %v", text, err)
+		}
+	}
+	if err := b.UnmarshalText([]byte("xid")); err != identifier.ErrText {
+		t.Errorf("a Base of \"xid\": %v", err)
+	}
+	if err := v.UnmarshalText([]byte("16.0")); err != nil || v != identifier.V16_0 {
+		t.Errorf("a Version of \"16.0\": %v, %v", v, err)
+	}
+}

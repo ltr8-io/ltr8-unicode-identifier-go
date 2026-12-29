@@ -792,3 +792,15 @@ func TestARunThatAFormLengthensIsReadAndItsIdentifierJudgedAsWritten(t *testing.
 		}
 	}
 }
+
+// shifted is a refusal of the library's whose index is moved by shift, as the read of a range
+// answers it.
+func shifted(err error, shift int) error {
+	switch e := err.(type) {
+	case *identifier.SyntaxError:
+		return &identifier.SyntaxError{Rule: e.Rule, Index: e.Index + shift}
+	case *identifier.LimitError:
+		return &identifier.LimitError{Limit: e.Limit, Bound: e.Bound, Index: e.Index + shift}
+	}
+	return err
+}

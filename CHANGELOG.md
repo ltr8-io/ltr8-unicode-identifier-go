@@ -6,7 +6,9 @@ same in every port; its patch is this port's own.
 ## Unreleased
 
 The parser becomes a format, which reads and writes an identifier under one set of options, for
-ltr8-io/ltr8-io-standards#99. Against 1.1.0 it removes released names; each break is listed here.
+ltr8-io/ltr8-io-standards#99. The suite's pin moves to ltr8-io/ltr8-unicode-identifier at
+`ec686f6`, which is written to version 3 of the case format, and the shared reader of version 3
+asks it. Against 1.1.0 it removes released names; each break is listed here.
 
 What a caller of 1.1.0 loses:
 

@@ -37,8 +37,14 @@ jobs:
           check-latest: true
           cache: false
 
-      # The hub's data files and cases, and Unicode's NormalizationTest.txt: the tests fail where
-      # they are not fetched.
+      # The shared reader in hubsuite/ runs the hub's own tool to plant faults in the suite, which
+      # needs a Python of 3.13 or later.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      # The hub's data files, cases and tools, and Unicode's NormalizationTest.txt: the tests fail
+      # where they are not fetched.
       - name: Fetch the hub's data and suite
         run: ./scripts/fetch-references.sh
 

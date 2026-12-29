@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 #
 # Fetches the hub's Unicode data files and its conformance suite into the gitignored .references/
-# directory: the ucd/ and conformance/cases/ directories of ltr8-unicode-identifier, the repository
-# the ports of this library share. internal/gen generates the tables of this package from the data
-# files, byte for byte as unicode.org serves them, and hub_test.go asks this library every case of
-# the suite but those of a capability it declares lacking.
+# directory: the ucd/ and conformance/ directories of ltr8-unicode-identifier, the repository the
+# ports of this library share, and beside them a file PIN, the commit fetched. internal/gen
+# generates the tables of this package from the data files, byte for byte as unicode.org serves
+# them. conformance/ holds the suite's cases and the tools that plant faults in them: hubsuite/ asks
+# this library every case but those of a capability it declares lacking, and holds PIN to the commit
+# its adapter states.
 #
 # It is pinned to a commit by its full SHA, never a branch or a tag: the data a table is generated
 # from and the cases this library is held to change with a deliberate commit here and with nothing
@@ -22,7 +24,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REF_DIR="$REPO_ROOT/.references"
 
 HUB_REPO="https://github.com/ltr8-io/ltr8-unicode-identifier"
-HUB_PIN="2468269e349cbcefefb1b2b3c75ebefedf829363"
+HUB_PIN="ec686f6255a1928665003d5ad969ce2b243de3cf"
 
 if [ "${1:-}" = "--force" ]; then
   echo "==> --force: removing $REF_DIR"
@@ -44,20 +46,22 @@ fetch_pinned() {
     rm -rf "$path"
     git init --quiet "$path"
     git -C "$path" remote add origin "$url"
-    git -C "$path" sparse-checkout set --no-cone "$@"
   fi
+  git -C "$path" sparse-checkout set --no-cone "$@"
 
   local head wanted
   head="$(git -C "$path" rev-parse --verify --quiet HEAD || true)"
   wanted="$(git -C "$path" rev-parse --verify --quiet "$ref^{commit}" || true)"
   if [ -n "$head" ] && [ "$head" = "$wanted" ]; then
     echo "==> $dir already at $ref"
+    git -C "$path" rev-parse HEAD > "$path/PIN"
     return
   fi
 
   echo "==> fetching $dir @ $ref"
   git -C "$path" fetch --depth 1 --quiet origin "$ref"
   git -C "$path" checkout --quiet --detach FETCH_HEAD
+  git -C "$path" rev-parse HEAD > "$path/PIN"
   echo "    $dir -> $(git -C "$path" rev-parse --short HEAD)"
 }
 
@@ -81,7 +85,7 @@ fetch_file() {
   mv "$path.part" "$path"
 }
 
-fetch_pinned hubs/ltr8-unicode-identifier "$HUB_REPO" "$HUB_PIN" /ucd/ /conformance/cases/
+fetch_pinned hubs/ltr8-unicode-identifier "$HUB_REPO" "$HUB_PIN" /ucd/ /conformance/
 
 fetch_file unicode/15.0.0/NormalizationTest.txt \
   "https://www.unicode.org/Public/15.0.0/ucd/NormalizationTest.txt" \
