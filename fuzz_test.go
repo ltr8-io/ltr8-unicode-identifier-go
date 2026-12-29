@@ -316,7 +316,7 @@ func agree(t *testing.T, f *identifier.Format, text, value string, err error) {
 	want("ParseStringBytes", got, e, from, text)
 	got, e = identifier.ParseValueRange(f, whole, from, to, func(_ string, _, _ int, id string) string { return id })
 	want("ParseValueRange", got, e, from, value)
-	written, e := f.AppendString([]byte("x"), text)
+	written, e := f.Append([]byte("x"), text)
 	if e != nil && string(written) != "x" {
 		t.Fatalf("%q: a refused write wrote %q", text, written)
 	}
@@ -325,10 +325,10 @@ func agree(t *testing.T, f *identifier.Format, text, value string, err error) {
 	} else {
 		written = nil
 	}
-	want("AppendString", string(written), e, 0, text)
+	want("Append", string(written), e, 0, text)
 	for by, ok := range map[string]bool{
 		"ValidRange": f.ValidRange(whole, from, to), "ValidBytes": f.ValidBytes([]byte(whole), from, to),
-		"WritableString": f.WritableString(text),
+		"Writable": f.Writable(text),
 	} {
 		if ok != (err == nil) {
 			t.Fatalf("%q: %s answers %v, and Parse %v", text, by, ok, err)

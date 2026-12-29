@@ -15,7 +15,7 @@
 // with a [*SyntaxError], which holds a rule and an index, a [*ConstraintError] for the value's
 // length, or a [*LimitError] for a text over the ceiling or with a longer run of marks; a caller
 // that gives the format a [ReadRefusal] makes the error itself. [Format.ParseString] answers the
-// text as it was given, and [Format.AppendString] writes it.
+// text as it was given, and [Format.Append] writes it.
 //
 // A refusal holds no character of the text it refuses, in a message, a field or a printed or
 // encoded form. The index of a refusal is into the text the caller passed, where the form changed

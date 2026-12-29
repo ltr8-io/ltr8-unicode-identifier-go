@@ -609,13 +609,13 @@ func TestTheZeroValuesAnswerAsTheHostDoes(t *testing.T) {
 		}
 	}
 	for name, use := range map[string]func(f *identifier.Format){
-		"Parse":          func(f *identifier.Format) { _, _ = f.Parse("a") },
-		"ParseBytes":     func(f *identifier.Format) { _, _ = f.ParseBytes([]byte("a"), 0, 1) },
-		"Valid":          func(f *identifier.Format) { _ = f.Valid("a") },
-		"AppendString":   func(f *identifier.Format) { _, _ = f.AppendString(nil, "a") },
-		"WritableString": func(f *identifier.Format) { _ = f.WritableString("a") },
-		"MaxLength":      func(f *identifier.Format) { _ = f.MaxLength() },
-		"Profile":        func(f *identifier.Format) { _ = f.Profile() },
+		"Parse":      func(f *identifier.Format) { _, _ = f.Parse("a") },
+		"ParseBytes": func(f *identifier.Format) { _, _ = f.ParseBytes([]byte("a"), 0, 1) },
+		"Valid":      func(f *identifier.Format) { _ = f.Valid("a") },
+		"Append":     func(f *identifier.Format) { _, _ = f.Append(nil, "a") },
+		"Writable":   func(f *identifier.Format) { _ = f.Writable("a") },
+		"MaxLength":  func(f *identifier.Format) { _ = f.MaxLength() },
+		"Profile":    func(f *identifier.Format) { _ = f.Profile() },
 		"ParseValue": func(f *identifier.Format) {
 			_, _ = identifier.ParseValue(f, "a", func(string, int, int, string) int { return 0 })
 		},
@@ -1161,10 +1161,10 @@ func TestALengthRefusalCountsCodePoints(t *testing.T) {
 				_, err := identifier.ParseValueBytes(tc.f, octets, from, to, func(string, int, int, string) int { return 0 })
 				return err
 			},
-			"AppendString": func() error {
-				dst, err := tc.f.AppendString([]byte("x"), tc.text)
+			"Append": func() error {
+				dst, err := tc.f.Append([]byte("x"), tc.text)
 				if string(dst) != "x" {
-					t.Errorf("AppendString of a text refused wrote %q", dst)
+					t.Errorf("Append of a text refused wrote %q", dst)
 				}
 				return err
 			},

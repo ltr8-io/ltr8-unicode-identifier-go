@@ -81,7 +81,7 @@ func TestAFieldBindsByShape(t *testing.T) {
 		shapes := found(format, stringType)
 		if !slices.Equal(shapes["read"], []string{"Parse", "ParseString"}) ||
 			!slices.Equal(shapes["range"], []string{"ParseRange", "ParseStringRange"}) ||
-			!slices.Equal(shapes["write"], []string{"AppendString"}) {
+			!slices.Equal(shapes["write"], []string{"Append"}) {
 			t.Fatalf("%+v: the shapes of a string are %v", f, shapes)
 		}
 		value := reflect.ValueOf(format)
@@ -125,7 +125,7 @@ func TestACallersTypeBindsThroughTheValueFunction(t *testing.T) {
 	read := func(text string) (name, error) {
 		return identifier.ParseValue(format, text, func(_ string, _, _ int, id string) name { return name{id} })
 	}
-	write := func(dst []byte, n name) ([]byte, error) { return format.AppendString(dst, n.folded) }
+	write := func(dst []byte, n name) ([]byte, error) { return format.Append(dst, n.folded) }
 	got, err := read("Total")
 	if err != nil || got != (name{"total"}) {
 		t.Fatalf("%+v, %v", got, err)

@@ -140,10 +140,10 @@ longer slice. An identifier has no parts and a write chooses no spelling, so the
 
 | Write | Of | Its check |
 |---|---|---|
-| `AppendString(dst, text)` | a text, as it is, where `ParseString` reads it | `WritableString(text)` |
+| `Append(dst, text)` | a text, as it is, where `ParseString` reads it | `Writable(text)` |
 
 ```go
-dst, err := format.AppendString([]byte("name="), "Total")
+dst, err := format.Append([]byte("name="), "Total")
 fmt.Println(string(dst), err)
 // Output:
 // name=Total <nil>
@@ -169,9 +169,9 @@ read or written, then the format that refused, then why:
 | `ReadRefusal.Syntax(text, from, to, f, rule, index, value, valueIndex)` | every read of a text that is no identifier of the profile | the very string the read was given, the same string, and the range; the index into it; the value the form made, and the index in it, where the form changed the range, and `""` and -1 where it did not | says what was wrong and where, quoting the caller's own text or the value |
 | `ReadRefusal.Length(text, from, to, f, constraint, count, bound)` | every read of a text whose value is outside the lengths | the same, the value's code points, counted for the call alone, and the bound in force | states the length found and the one allowed |
 | `ReadRefusal.Limit(text, from, to, f, limit, bound, index)` | every read of a text past the input ceiling or a run of marks | the same, the limit's figure and where the text passes it | says that the text needs another reader |
-| `WriteRefusal.Syntax(text, f, rule, index, value, valueIndex)` | `AppendString` of a text the read refuses | the caller's own string | as the read's |
-| `WriteRefusal.Length(f, constraint, count, bound)` | `AppendString` of a text whose value is outside the lengths | no text: the count and the bound | states the length and the bound |
-| `WriteRefusal.Limit(text, f, limit, bound, index)` | `AppendString` of a text past a limit | the caller's own string | as the read's |
+| `WriteRefusal.Syntax(text, f, rule, index, value, valueIndex)` | `Append` of a text the read refuses | the caller's own string | as the read's |
+| `WriteRefusal.Length(f, constraint, count, bound)` | `Append` of a text whose value is outside the lengths | no text: the count and the bound | states the length and the bound |
+| `WriteRefusal.Limit(text, f, limit, bound, index)` | `Append` of a text past a limit | the caller's own string | as the read's |
 
 A read of octets hands its refusal the array up to the range's end as a new string, made for the
 call alone, whose every byte is the array's, so that an index into it is one into the array. Where
@@ -179,8 +179,11 @@ the range starts at 0 and passes the limits, that string is the copy the form wa
 second copy is made. A method is called only where a read or a write refuses: never by a `TryParse`,
 a check, or a read or a write that succeeds. Each answers an error and never a value; a nil error
 panics, and so does a nil `Value` function. The library's own errors are what a format of a nil
-refusal returns, and a caller that answers some kinds itself makes the library's for the rest,
-`&identifier.SyntaxError{Rule: rule, Index: index}`, since their fields are exported.
+refusal returns. A nil pointer of the caller's type in `ReadRefusal` or `WriteRefusal` is no nil
+refusal: it is the caller's, and is called as Go calls a method of a nil pointer, so a method that
+reads its receiver panics with Go's runtime error, which is the caller's. A caller that answers some
+kinds itself makes the library's for the rest, `&identifier.SyntaxError{Rule: rule, Index: index}`,
+since their fields are exported.
 
 ```go
 format, _ := identifier.NewFormat(identifier.Options{MaxLength: new(int64(8)),
@@ -197,12 +200,12 @@ fmt.Println(err)
 ### Binding one read and one write
 
 A method value is a function: `f.Parse` is a `func(string) (string, error)`, `f.ParseRange` a
-`func(string, int, int) (string, error)` and `f.AppendString` a `func([]byte, string) ([]byte,
+`func(string, int, int) (string, error)` and `f.Append` a `func([]byte, string) ([]byte,
 error)`. The identifier is a `string` and so is the text as given, so a format has two reads of each
 of those shapes, `Parse` and `ParseString`, and `Parse` is the one that answers the identifier. It
 has one write. A caller that binds a field of a `string` finds them by signature and takes `Parse`
 by name; a caller's own type binds through a `Value` function closed over when the binding is made,
-and `AppendString` of the identifier. The test `tie/tie_test.go` binds so.
+and `Append` of the identifier. The test `tie/tie_test.go` binds so.
 
 ### From 1.1.0
 
@@ -308,7 +311,7 @@ value under `NFKC_CASEFOLD`, and a `MinLength` of 1 refuses it. A refusal for a 
 `*ConstraintError`, which holds the option, the value's length in code points as `Count` and the
 option's figure as `Bound`, and says `code points`: three of U+1D400, of four bytes each, under a
 `MinLength` of 4 hold a `Count` of 3. Of a write it is the length of the value of the text it would
-have written. The error counts the value whole once it is refused; `Valid`, `WritableString` and the
+have written. The error counts the value whole once it is refused; `Valid`, `Writable` and the
 quiet reads count no further than the judgement needs, and make no error.
 
 A text has two limits, which no option sets or moves. The first is 8,192 code points, counted as the
@@ -475,7 +478,9 @@ functions and methods once:
   `.15` state.
 - The zero `Format` panics in every method, so that no format is used that `NewFormat` did not make.
 - A format has two reads of a `string`'s shape, `Parse` of the identifier and `ParseString` of the
-  text as given, and one write, `AppendString`: an identifier is a text, and is written as one.
+  text as given, and one write, `Append`, of a text where `ParseString` reads it: an identifier is a
+  text, and is written as one. The write takes the bare names `Append` and `Writable`, as a format
+  of one write does, and not the `AppendString` of a text beside a write of the value.
 - A read of octets judges the limits where the octets are and copies the range once to put it in
   the form, so its check allocates that copy.
 - A `*SyntaxError` holds a rule and an index into the text passed, and nothing of the text, the
@@ -498,10 +503,10 @@ The library is written from the documents of its hub,
 and refuses; `docs/surface.md`, each question's name; and `docs/differences.md`, where a port
 answers otherwise on purpose. Its tables are generated from the hub's `ucd/` directory, and its
 format is held to the hub's stated cases, `conformance/cases/`, at the commit that
-`scripts/fetch-references.sh` pins. The standards are
-[UAX #31](https://www.unicode.org/reports/tr31/),
-[UAX #15](https://www.unicode.org/reports/tr15/) and
-[UTS #39](https://www.unicode.org/reports/tr39/), and the Unicode Standard's chapter 3 for the folds.
+`scripts/fetch-references.sh` pins. The standards are [UAX
+#31](https://www.unicode.org/reports/tr31/), [UAX #15](https://www.unicode.org/reports/tr15/) and
+[UTS #39](https://www.unicode.org/reports/tr39/), and the Unicode Standard's chapter 3 for the
+folds.
 
 ## Requirements
 

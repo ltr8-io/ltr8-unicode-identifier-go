@@ -30,10 +30,12 @@ type Options struct {
 	// DefaultMaxLength.
 	MaxLength *int64
 	// ReadRefusal makes the error that a refused read returns. Where it is nil a read returns the
-	// library's own, a [*SyntaxError], a [*ConstraintError] or a [*LimitError].
+	// library's own, a [*SyntaxError], a [*ConstraintError] or a [*LimitError]. A nil pointer of
+	// the caller's type in it is not nil: it is the caller's, and is called as Go calls a method of
+	// a nil pointer, and a panic in it is the caller's.
 	ReadRefusal ReadRefusal
 	// WriteRefusal makes the error that a refused write returns. Where it is nil a write returns
-	// the library's own, the same three.
+	// the library's own, the same three. A nil pointer in it is the caller's, as of ReadRefusal.
 	WriteRefusal WriteRefusal
 }
 
@@ -401,7 +403,7 @@ func (f *Format) TryParseBytes(text []byte, from, to int) (string, bool) {
 
 // ParseString reads text as [Format.Parse] does, judged by every option alike, the lengths of its
 // value among them, and answers the text as it was given, the same string, and not in the
-// profile's form. It is the read that [Format.AppendString] goes both ways with.
+// profile's form. It is the read that [Format.Append] goes both ways with.
 func (f *Format) ParseString(text string) (string, error) {
 	return parseString(f, text, 0, len(text))
 }
@@ -518,7 +520,7 @@ func TryParseValueBytes[V any](f *Format, text []byte, from, to int, value Value
 	return tryReadValue(f, text, from, to, value)
 }
 
-// AppendString appends text as it is to dst, where [Format.ParseString] reads it, and answers the
+// Append appends text as it is to dst, where [Format.ParseString] reads it, and answers the
 // longer slice, so that a read of what is appended gives back the same text, and the same
 // identifier. It refuses where that read does, for the same reason at the same index, through the
 // WriteRefusal: its Syntax or its Limit, handed the caller's own string, or its Length, handed no
@@ -530,7 +532,7 @@ func TryParseValueBytes[V any](f *Format, text []byte, from, to int, value Value
 // which the text and its identifier make alike. The one identifier read that is not written is one
 // whose form lengthened a run of marks past 30: "a" and 30 of U+0344 is read under NFC to an
 // identifier of 59 marks in a row, which a read refuses, and so a write.
-func (f *Format) AppendString(dst []byte, text string) ([]byte, error) {
+func (f *Format) Append(dst []byte, text string) ([]byte, error) {
 	r := f.judge(text, true)
 	if !r.refused {
 		return append(dst, text...), nil
@@ -547,6 +549,6 @@ func (f *Format) AppendString(dst []byte, text string) ([]byte, error) {
 	return dst, answered(f.write.Syntax(text, f, r.rule, r.index, r.value, r.valueIndex), "WriteRefusal", "Syntax")
 }
 
-// WritableString reports whether [Format.AppendString] writes text, which is where [Format.Valid]
+// Writable reports whether [Format.Append] writes text, which is where [Format.Valid]
 // reads it. It calls no refusal and makes no error.
-func (f *Format) WritableString(text string) bool { return f.Valid(text) }
+func (f *Format) Writable(text string) bool { return f.Valid(text) }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -98,6 +99,11 @@ func TestACallersRefusalIsHandedWhatItSays(t *testing.T) {
 			`read Syntax "\u00e9ab!" 2 5 6 NOT_IDENTIFIER_CHARACTER 4 "" -1`},
 		{"ParseBytes of a range from 0", func() error { _, err := plain.ParseBytes([]byte("ab!cd"), 0, 3); return err }, p,
 			`read Syntax "ab!" 0 3 6 NOT_IDENTIFIER_CHARACTER 2 "" -1`},
+		// The caller's octets, and not the value the form made of them.
+		{"ParseStringBytes from 0, the form changed the text", func() error {
+			_, err := folded.ParseStringBytes([]byte("AB!"), 0, 3)
+			return err
+		}, q, `read Syntax "AB!" 0 3 256 NOT_IDENTIFIER_CHARACTER 2 "ab!" 2`},
 		{"ParseStringBytes, a length", func() error {
 			_, err := plain.ParseStringBytes([]byte("abcdefg!"), 0, 7)
 			return err
@@ -115,7 +121,7 @@ func TestACallersRefusalIsHandedWhatItSays(t *testing.T) {
 			`read Length "\ufdfa" 0 3 2 MAX_LENGTH 18 2`},
 		{"ParseRange, a length the form grew", func() error { _, err := grown.ParseRange("a\ufdfab", 1, 4); return err }, g,
 			`read Length "a\ufdfab" 1 4 2 MAX_LENGTH 18 2`},
-		{"AppendString, a length the form grew", func() error { _, err := grown.AppendString(nil, "\ufdfa"); return err }, g,
+		{"Append, a length the form grew", func() error { _, err := grown.Append(nil, "\ufdfa"); return err }, g,
 			`write Length 2 MAX_LENGTH 18 2`},
 		{"ParseRange of a range that starts with no character", func() error {
 			_, err := plain.ParseRange("ab\xffcd", 2, 5)
@@ -133,21 +139,27 @@ func TestACallersRefusalIsHandedWhatItSays(t *testing.T) {
 			`read Length "ab\u00e9cd" 2 4 6 MIN_LENGTH 1 2`},
 		{"Parse, a run of marks", func() error { _, err := plain.ParseRange("bb"+marks, 2, 2+len(marks)); return err }, p,
 			`read Limit 65 2 65 6 MARKS_IN_A_ROW 30 3`},
+		// A whole array refused for a limit is handed the text, refused before any copy for the
+		// form.
+		{"ParseBytes from 0, a run of marks", func() error {
+			_, err := plain.ParseBytes([]byte(marks), 0, len(marks))
+			return err
+		}, p, `read Limit 63 0 63 6 MARKS_IN_A_ROW 30 1`},
 		{"ParseBytes, the ceiling", func() error { _, err := plain.ParseBytes([]byte("x"+ceiling), 1, 8194); return err }, p,
 			`read Limit 8194 1 8194 6 INPUT_LENGTH 8192 8193`},
 		{"ParseValue", func() error {
 			_, err := identifier.ParseValue(folded, "A\u00ad!", func(string, int, int, string) int { return 0 })
 			return err
 		}, q, `read Syntax "A\u00ad!" 0 4 256 NOT_IDENTIFIER_CHARACTER 3 "a!" 1`},
-		{"AppendString", func() error { _, err := plain.AppendString(nil, "a-b"); return err }, p,
+		{"Append", func() error { _, err := plain.Append(nil, "a-b"); return err }, p,
 			`write Syntax "a-b" 6 NOT_IDENTIFIER_CHARACTER 1 "" -1`},
-		{"AppendString, the form changed the text", func() error { _, err := folded.AppendString(nil, "A\u00ad!"); return err }, q,
+		{"Append, the form changed the text", func() error { _, err := folded.Append(nil, "A\u00ad!"); return err }, q,
 			`write Syntax "A\u00ad!" 256 NOT_IDENTIFIER_CHARACTER 3 "a!" 1`},
-		{"AppendString, a length", func() error { _, err := plain.AppendString(nil, "abcdefgh"); return err }, p,
+		{"Append, a length", func() error { _, err := plain.Append(nil, "abcdefgh"); return err }, p,
 			`write Length 6 MAX_LENGTH 8 6`},
-		{"AppendString, a run of marks", func() error { _, err := plain.AppendString(nil, marks); return err }, p,
+		{"Append, a run of marks", func() error { _, err := plain.Append(nil, marks); return err }, p,
 			`write Limit 63 6 MARKS_IN_A_ROW 30 1`},
-		{"AppendString, the ceiling", func() error { _, err := plain.AppendString(nil, ceiling); return err }, p,
+		{"Append, the ceiling", func() error { _, err := plain.Append(nil, ceiling); return err }, p,
 			`write Limit 8193 6 INPUT_LENGTH 8192 8192`},
 	} {
 		tc.h.calls = nil
@@ -175,12 +187,12 @@ func TestTheQuietReadsCallNoRefusal(t *testing.T) {
 		f.Valid(text)
 		f.ValidRange(text, 0, len(text))
 		f.ValidBytes([]byte(text), 0, len(text))
-		f.WritableString(text)
+		f.Writable(text)
 	}
 	if _, err := f.Parse("ab"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.AppendString(nil, "ab"); err != nil {
+	if _, err := f.Append(nil, "ab"); err != nil {
 		t.Fatal(err)
 	}
 	if len(h.calls) != 0 {
@@ -231,7 +243,7 @@ func TestARefusalThatAnswersNilPanics(t *testing.T) {
 	} {
 		for by, call := range map[string]func(){
 			"ReadRefusal":  func() { _, _ = f.Parse(text) },
-			"WriteRefusal": func() { _, _ = f.AppendString(nil, text) },
+			"WriteRefusal": func() { _, _ = f.Append(nil, text) },
 		} {
 			want := strings.Replace(want, "ReadRefusal", by, 1)
 			func() {
@@ -251,6 +263,75 @@ func TestARefusalThatAnswersNilPanics(t *testing.T) {
 		}
 	}()
 	_, _ = identifier.ParseValue[int](identifier.Standard, "a", nil)
+}
+
+// typedNil is a refusal of a nil pointer: a refusal of the caller's, which the format calls as Go
+// calls a method of a nil pointer. One whose methods do not read the receiver answers its error;
+// one that reads it panics with Go's own runtime error, which is the caller's.
+type typedNil struct{ err error }
+
+func (r *typedNil) Syntax(string, int, int, *identifier.Format, identifier.Rule, int, string, int) error {
+	if r == nil {
+		return errOwn
+	}
+	return r.err
+}
+
+func (r *typedNil) Length(string, int, int, *identifier.Format, identifier.Constraint, int64, int64) error {
+	return r.err
+}
+
+func (r *typedNil) Limit(string, int, int, *identifier.Format, identifier.Limit, int64, int) error {
+	return r.err
+}
+
+type typedNilWrite struct{ err error }
+
+func (r *typedNilWrite) Syntax(string, *identifier.Format, identifier.Rule, int, string, int) error {
+	if r == nil {
+		return errOwn
+	}
+	return r.err
+}
+
+func (r *typedNilWrite) Length(*identifier.Format, identifier.Constraint, int64, int64) error {
+	return r.err
+}
+
+func (r *typedNilWrite) Limit(string, *identifier.Format, identifier.Limit, int64, int) error {
+	return r.err
+}
+
+// A refusal that is a nil pointer in the interface is not nil: it is the caller's, and is called.
+// Its Syntax, which does not read the receiver, answers the caller's error; its Length, which does,
+// panics with Go's runtime error of a nil pointer, and no message of the library's.
+func TestARefusalOfANilPointerIsTheCallersAndIsCalled(t *testing.T) {
+	f, err := identifier.NewFormat(identifier.Options{MaxLength: new(int64(2)),
+		ReadRefusal: (*typedNil)(nil), WriteRefusal: (*typedNilWrite)(nil)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Parse("a!"); err != errOwn {
+		t.Errorf("Parse through a nil pointer's Syntax: %v, want the caller's error", err)
+	}
+	if _, err := f.Append(nil, "a!"); err != errOwn {
+		t.Errorf("Append through a nil pointer's Syntax: %v, want the caller's error", err)
+	}
+	for by, call := range map[string]func(){
+		"ReadRefusal":  func() { _, _ = f.Parse("abc") },
+		"WriteRefusal": func() { _, _ = f.Append(nil, "abc") },
+	} {
+		func() {
+			defer func() {
+				r := recover()
+				re, ok := r.(runtime.Error)
+				if !ok || !strings.Contains(re.Error(), "nil pointer dereference") {
+					t.Errorf("%s through a nil pointer's Length: %v, want Go's runtime error", by, r)
+				}
+			}()
+			call()
+		}()
+	}
 }
 
 // The accessors answer what holds in the format, the defaults among it, and a format made again
@@ -275,8 +356,8 @@ func TestTheAccessorsMakeTheFormatAgain(t *testing.T) {
 			text := someText(r, 12)
 			v1, err1 := f.Parse(text)
 			v2, err2 := again.Parse(text)
-			w1, werr1 := f.AppendString(nil, text)
-			w2, werr2 := again.AppendString(nil, text)
+			w1, werr1 := f.Append(nil, text)
+			w2, werr2 := again.Append(nil, text)
 			if v1 != v2 || !reflect.DeepEqual(err1, err2) || string(w1) != string(w2) || !reflect.DeepEqual(werr1, werr2) {
 				t.Fatalf("%q: %v and %v", text, err1, err2)
 			}
@@ -325,7 +406,7 @@ func TestTheWriteRule(t *testing.T) {
 			dst := make([]byte, 2, 64)
 			copy(dst, "ab")
 			copy(dst[2:64], strings.Repeat("z", 62))
-			out, err := f.AppendString(dst, text)
+			out, err := f.Append(dst, text)
 			_, readErr := f.ParseString(text)
 			if !reflect.DeepEqual(err, readErr) {
 				t.Fatalf("%+q: the write refuses with %v, the read with %v", text, err, readErr)
@@ -335,13 +416,13 @@ func TestTheWriteRule(t *testing.T) {
 				if string(out) != "ab" || len(out) != 2 || string(dst[:64][2:]) != strings.Repeat("z", 62) {
 					t.Fatalf("%+q: a refused write wrote %q", text, dst[:64])
 				}
-				if f.WritableString(text) {
+				if f.Writable(text) {
 					t.Fatalf("%+q: refused, and writable", text)
 				}
 				continue
 			}
 			written++
-			if !f.WritableString(text) {
+			if !f.Writable(text) {
 				t.Fatalf("%+q: written, and not writable", text)
 			}
 			back, err := f.ParseString(string(out[2:]))
@@ -350,7 +431,7 @@ func TestTheWriteRule(t *testing.T) {
 			if err != nil || back != text || again != id {
 				t.Fatalf("%+q: written %q, read back %q, %v", text, out[2:], back, err)
 			}
-			if w, err := f.AppendString(nil, id); err != nil || string(w) != id {
+			if w, err := f.Append(nil, id); err != nil || string(w) != id {
 				var le *identifier.LimitError
 				if !errors.As(err, &le) || le.Limit != identifier.LimitMarksInARow {
 					t.Fatalf("%+q: the identifier %+q is written %+q, %v", text, id, w, err)
@@ -365,7 +446,7 @@ func TestTheWriteRule(t *testing.T) {
 
 // The one exception to the write rule is an identifier whose form lengthened a run of marks past
 // 30: "a" and 30 of U+0344 are read under NFC to an identifier of 59 marks in a row, which the
-// write refuses for the run, as the read refuses it. AppendString of the text read is never
+// write refuses for the run, as the read refuses it. Append of the text read is never
 // refused.
 func TestTheWriteRulesOneException(t *testing.T) {
 	text := "a" + strings.Repeat("\u0344", 30)
@@ -373,14 +454,14 @@ func TestTheWriteRulesOneException(t *testing.T) {
 	if err != nil || id == text {
 		t.Fatalf("%+q, %v", id, err)
 	}
-	_, err = identifier.Standard.AppendString(nil, id)
+	_, err = identifier.Standard.Append(nil, id)
 	var le *identifier.LimitError
 	// The run starts after U+00E4, which the form composed of the letter and the first mark.
 	if !errors.As(err, &le) || le.Limit != identifier.LimitMarksInARow || le.Index != 2 || !strings.HasPrefix(id, "\u00e4") {
 		t.Errorf("the write of the identifier %+q: %v", id, err)
 	}
-	if out, err := identifier.Standard.AppendString(nil, text); err != nil || string(out) != text {
-		t.Errorf("AppendString: %+q, %v", out, err)
+	if out, err := identifier.Standard.Append(nil, text); err != nil || string(out) != text {
+		t.Errorf("Append: %+q, %v", out, err)
 	}
 }
 
@@ -486,7 +567,7 @@ func TestAFormatIsSharedByGoroutines(t *testing.T) {
 						t.Errorf("%q: %v, %v", text, v, err)
 						return
 					}
-					if _, err := f.AppendString(nil, text); (err == nil) != f.Valid(text) {
+					if _, err := f.Append(nil, text); (err == nil) != f.Valid(text) {
 						t.Errorf("%q: the write and the check part", text)
 						return
 					}
@@ -590,7 +671,7 @@ func TestAnIndexCountsBytesPastACharacterBeyondTheBasicPlane(t *testing.T) {
 	for _, tc := range []struct {
 		text  string
 		want  error
-		calls []string // What a caller's refusal is handed, of ParseBytes of the range and of AppendString.
+		calls []string // What a caller's refusal is handed, of ParseBytes of the range and of Append.
 	}{
 		{math + "a!", &identifier.SyntaxError{Rule: identifier.RuleNotIdentifierCharacter, Index: 5}, []string{
 			`read Syntax "\U0001f600\u00e9\U0001d400a!" 6 12 256 NOT_IDENTIFIER_CHARACTER 11 "" -1`,
@@ -610,7 +691,7 @@ func TestAnIndexCountsBytesPastACharacterBeyondTheBasicPlane(t *testing.T) {
 		answers := map[string]error{}
 		_, answers["Parse"] = identifier.Standard.Parse(tc.text)
 		_, answers["ParseString"] = identifier.Standard.ParseString(tc.text)
-		_, answers["AppendString"] = identifier.Standard.AppendString(nil, tc.text)
+		_, answers["Append"] = identifier.Standard.Append(nil, tc.text)
 		for by, err := range answers {
 			if !reflect.DeepEqual(err, tc.want) {
 				t.Errorf("%s of %+q: %v, want %v", by, tc.text, err, tc.want)
@@ -628,7 +709,7 @@ func TestAnIndexCountsBytesPastACharacterBeyondTheBasicPlane(t *testing.T) {
 		}
 		h.calls = nil
 		_, _ = own.ParseBytes([]byte(whole), from, to)
-		_, _ = own.AppendString(nil, tc.text)
+		_, _ = own.Append(nil, tc.text)
 		if !reflect.DeepEqual(h.calls, tc.calls) {
 			t.Errorf("%+q: a caller's refusal is handed %q, want %q", tc.text, h.calls, tc.calls)
 		}
@@ -648,11 +729,11 @@ func TestWhatACallerHandsIsNeitherTrustedNorKept(t *testing.T) {
 	} {
 		dst := make([]byte, 1, 16)
 		copy(dst[:16], "xyyyyyyyyyyyyyyy")
-		out, err := identifier.Standard.AppendString(dst, text)
+		out, err := identifier.Standard.Append(dst, text)
 		if !reflect.DeepEqual(err, error(want)) || len(out) != 1 || string(dst[:16]) != "xyyyyyyyyyyyyyyy" {
 			t.Errorf("%+q: %q, %v, want %v and nothing written", text, out, err, want)
 		}
-		if identifier.Standard.WritableString(text) {
+		if identifier.Standard.Writable(text) {
 			t.Errorf("%+q is writable", text)
 		}
 	}
@@ -696,7 +777,7 @@ func TestARunThatAFormLengthensIsReadAndItsIdentifierJudgedAsWritten(t *testing.
 			continue
 		}
 		again, rerr := f.Parse(id)
-		written, werr := f.AppendString(nil, id)
+		written, werr := f.Append(nil, id)
 		if !tc.refused {
 			if rerr != nil || again != id || werr != nil || string(written) != id {
 				t.Errorf("the identifier %+q: read %+q, %v, written %+q, %v", id, again, rerr, written, werr)
@@ -706,7 +787,7 @@ func TestARunThatAFormLengthensIsReadAndItsIdentifierJudgedAsWritten(t *testing.
 		// U+0C95 and U+0E01 are three bytes each: the run's first mark is at byte 3.
 		want := &identifier.LimitError{Limit: identifier.LimitMarksInARow, Bound: 30, Index: 3}
 		if !reflect.DeepEqual(rerr, error(want)) || !reflect.DeepEqual(werr, error(want)) || written != nil ||
-			f.WritableString(id) {
+			f.Writable(id) {
 			t.Errorf("the identifier %+q: read %v, written %+q, %v, want %v", id, rerr, written, werr, want)
 		}
 	}

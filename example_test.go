@@ -39,7 +39,7 @@ func ExampleFormat_Parse() {
 }
 
 // The identifier is what the form makes of the text, and is what a caller compares and keeps;
-// ParseString answers the text as it was given, judged alike, and AppendString writes it. A range
+// ParseString answers the text as it was given, judged alike, and Append writes it. A range
 // of a larger text is read where it stands, and its index counts from the larger text's start.
 func ExampleFormat_ParseString() {
 	fold, _ := identifier.NewProfile(identifier.ProfileOptions{Normalization: identifier.NFKCCasefold})
@@ -47,7 +47,7 @@ func ExampleFormat_ParseString() {
 	id, _ := format.Parse("Total")
 	given, _ := format.ParseString("Total")
 	fmt.Println(id, given)
-	dst, err := format.AppendString([]byte("name="), "Total")
+	dst, err := format.Append([]byte("name="), "Total")
 	fmt.Println(string(dst), err)
 	_, err = format.ParseRange("name=Tot!al;", 5, 11)
 	fmt.Println(err)

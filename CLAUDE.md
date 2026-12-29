@@ -246,8 +246,10 @@ Each is easy to break silently; the test that holds it is named.
   write's the caller's own string, and no text for a length
   (`TestACallersRefusalIsHandedWhatItSays`, `TestARefusalIsHandedTheVeryText`). No quiet read, check
   or successful call calls one (`TestTheQuietReadsCallNoRefusal`), and one that answers nil panics,
-  as a nil value function does (`TestARefusalThatAnswersNilPanics`).
-- **The write rule**: `AppendString` writes a text where `ParseString` reads it, which reads back as
+  as a nil value function does (`TestARefusalThatAnswersNilPanics`). A nil pointer of the caller's
+  type in the options is the caller's and is called, a panic in it Go's own
+  (`TestARefusalOfANilPointerIsTheCallersAndIsCalled`).
+- **The write rule**: `Append` writes a text where `ParseString` reads it, which reads back as
   the same text and the same identifier, and refuses it alike, the destination left as it was to its
   capacity (`TestTheWriteRule`). The one exception is an identifier whose form lengthened a run of
   marks past 30, which a read and a write both refuse (`TestTheWriteRulesOneException`).
@@ -309,12 +311,13 @@ Each is easy to break silently; the test that holds it is named.
   caller's own is handed it, beside the text.
 - **A refusal's index is into the text the caller passed**, in bytes, and where the form changed the
   text it is the start of the character written whose form holds the one refused: `writtenIndex` of
-  `written.go`, which the Java's `WrittenIndex` is. It bisects the code point boundaries by the
-  length of each prefix's form, on two properties of the forms that
-  `TestTheFormsOfPrefixesAreWhatTheBisectionAssumes` holds over every form: a prefix whose form is
-  the value's ends a segment, and a prefix's form is at most `shrink` (4) bytes longer than a later
-  one that is the value's. `TestTheFormOfALongerPrefixCanBeShorter` holds why the length is no key
-  alone. The index is held to the cases of the hub and to the Java's rows
+  `written.go`, the bisection that the hub's `docs/parser.md`, The index, "How a port finds it",
+  states. It bisects the code point boundaries by the length of each prefix's form, on two
+  properties of the forms that `TestTheFormsOfPrefixesAreWhatTheBisectionAssumes` holds over every
+  form: a prefix whose form is the value's ends a segment, and a prefix's form is at most `shrink`
+  (4) bytes longer than a later one that is the value's. `TestTheFormOfALongerPrefixCanBeShorter`
+  holds why the length is no key alone. The index is held to the cases of the hub and to the rows of
+  `refusedTexts`, among them the examples of the hub's `docs/parser.md`, The index
   (`TestARefusalInTheFormIsAtTheCharacterWrittenThatItCameFrom`), to the longest value under each
   form (`TestTheLongestValueIsRefusedAtItsLastCharacter`), to a run the form makes as one
   (`TestALongRunTheFormMakesAsOneIsAnsweredByItsStart`), to the scan of every prefix over random

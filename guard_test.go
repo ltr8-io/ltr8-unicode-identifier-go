@@ -79,11 +79,11 @@ func TestNoTextThatTheInputCeilingRefusesBySizeIsRead(t *testing.T) {
 				refuses(t, name, func() {
 					octets := unsafe.Slice(unsafe.StringData(text), len(text))
 					for by, read := range map[string]func() (string, error){
-						"Parse":        func() (string, error) { return p.Parse(text) },
-						"ParseRange":   func() (string, error) { return p.ParseRange(text, 0, len(text)) },
-						"ParseBytes":   func() (string, error) { return p.ParseBytes(octets, 0, len(octets)) },
-						"ParseString":  func() (string, error) { return p.ParseString(text) },
-						"AppendString": func() (string, error) { out, err := p.AppendString(nil, text); return string(out), err },
+						"Parse":       func() (string, error) { return p.Parse(text) },
+						"ParseRange":  func() (string, error) { return p.ParseRange(text, 0, len(text)) },
+						"ParseBytes":  func() (string, error) { return p.ParseBytes(octets, 0, len(octets)) },
+						"ParseString": func() (string, error) { return p.ParseString(text) },
+						"Append":      func() (string, error) { out, err := p.Append(nil, text); return string(out), err },
 					} {
 						_, err := read()
 						if l, ok := err.(*identifier.LimitError); !ok || l.Limit != identifier.LimitInputLength ||
@@ -252,8 +252,8 @@ func TestARefusalIsHandedTheVeryText(t *testing.T) {
 	}
 	for _, text := range []string{"1abc", marks} {
 		write.data = nil
-		if _, err := f.AppendString(nil, text); err != errSame || write.data != unsafe.StringData(text) {
-			t.Errorf("AppendString of %+q hands another string", text)
+		if _, err := f.Append(nil, text); err != errSame || write.data != unsafe.StringData(text) {
+			t.Errorf("Append of %+q hands another string", text)
 		}
 	}
 }

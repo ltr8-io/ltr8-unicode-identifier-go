@@ -34,16 +34,18 @@ What it gains:
 - `ParseValue`, `ParseValueRange` and `ParseValueBytes`, and a `TryParseValue` of each, with the
   function type `Value`: a value of the caller's, made of the text, the range and the identifier,
   called only once the text is read.
-- Its write, `AppendString`, which appends a text to a `[]byte` where `ParseString` reads it, with
-  `WritableString`. What a format writes its read reads back as the same text and identifier, and
-  what its read would refuse the write refuses alike; an identifier whose form lengthened a run of
+- Its write, `Append`, which appends a text to a `[]byte` where `ParseString` reads it, with
+  `Writable`; the format has one write, so it takes the bare names. What a format writes its read
+  reads back as the same text and identifier, and what its read would refuse the write refuses
+  alike; an identifier whose form lengthened a run of
   marks past 30 is the one exception. A refused write answers the destination as it was.
 - `ReadRefusal` and `WriteRefusal`, interfaces whose methods make the error a refused read or write
   returns, each handed the format: a read's `Syntax`, `Length` and `Limit` the very string the read
   was given and its range, of octets the array to the range's end as a string, `Syntax` the value
   the form made and the index in it, and `Length` the count in code points and the bound; a
   write's `Syntax` and `Limit` the caller's own string, and `Length` no text. A nil one is the
-  library's errors. A refusal that answers a nil error panics.
+  library's errors; a nil pointer of the caller's type is the caller's, and is called. A refusal
+  that answers a nil error panics.
 
 What it must change:
 

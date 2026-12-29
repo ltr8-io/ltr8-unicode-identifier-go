@@ -71,15 +71,15 @@ func TestAReadOfATextInItsFormAllocatesNothing(t *testing.T) {
 		{"ParseString", func() { sinkString, sinkError = parser.ParseString(composed) }},
 		{"TryParseString", func() { sinkString, sinkBool = parser.TryParseString(composed) }},
 		{"ParseValue", func() { sinkInt, sinkError = identifier.ParseValue(parser, composed, length) }},
-		{"AppendString", func() { sinkBytes, sinkError = parser.AppendString(buffer[:0], composed) }},
-		{"WritableString", func() { sinkBool = parser.WritableString(composed) }},
+		{"Append", func() { sinkBytes, sinkError = parser.Append(buffer[:0], composed) }},
+		{"Writable", func() { sinkBool = parser.Writable(composed) }},
 		{"ValidRange", func() { sinkBool = parser.ValidRange(ranged, 2, 2+len(composed)) }},
 		{"ValidBytes of a text no UTF-8", func() { sinkBool = parser.ValidBytes(noUTF8Octets, 0, len(noUTF8Octets)) }},
 		{"TryParseBytes of a run of marks", func() { sinkString, sinkBool = parser.TryParseBytes(marks, 0, len(marks)) }},
 		{"Parse, a caller's refusal answering a held error", func() { sinkString, sinkError = held.Parse(refused) }},
 		{"Parse of a length, a caller's refusal", func() { sinkString, sinkError = held.Parse(tooLong) }},
 		{"Parse of a limit, a caller's refusal", func() { sinkString, sinkError = held.Parse(marksText) }},
-		{"AppendString, a caller's refusal", func() { sinkBytes, sinkError = held.AppendString(buffer[:0], refused) }},
+		{"Append, a caller's refusal", func() { sinkBytes, sinkError = held.Append(buffer[:0], refused) }},
 		{"TryParse of a refused text", func() { sinkString, sinkBool = parser.TryParse(refused) }},
 		{"Valid", func() { sinkBool = parser.Valid(composed) }},
 		{"Valid of a refused text", func() { sinkBool = parser.Valid(refused) }},
@@ -169,6 +169,9 @@ func TestAReadOfOctetsCopiesTheRangeOnce(t *testing.T) {
 		{"ParseBytes of a range refused, a caller's refusal", func() {
 			sinkString, sinkError = held.ParseBytes(refused, 2, 6)
 		}, 2},
+		{"ParseStringBytes of a whole array refused, a caller's refusal", func() {
+			sinkString, sinkError = held.ParseStringBytes(whole, 0, len(whole))
+		}, 1},
 		{"ParseValueBytes of a whole array refused, a caller's refusal", func() {
 			sinkInt, sinkError = identifier.ParseValueBytes(held, whole, 0, len(whole), length)
 		}, 1},

@@ -637,18 +637,18 @@ func askStrings(c suiteCase, f *identifier.Format) error {
 	answers = append(answers, answer{"ParseStringRange", from, text, err})
 	text, err = f.ParseStringBytes([]byte(whole), from, to)
 	answers = append(answers, answer{"ParseStringBytes", from, text, err})
-	written, err := f.AppendString([]byte("x"), c.text)
+	written, err := f.Append([]byte("x"), c.text)
 	if err == nil && !strings.HasPrefix(string(written), "x") {
-		return errors.New("AppendString wrote over what was before")
+		return errors.New("Append wrote over what was before")
 	}
 	if err == nil {
 		written = written[1:]
 	} else if string(written) != "x" {
-		return fmt.Errorf("AppendString refused, and wrote %q", written)
+		return fmt.Errorf("Append refused, and wrote %q", written)
 	} else {
 		written = nil
 	}
-	answers = append(answers, answer{"AppendString", 0, string(written), err})
+	answers = append(answers, answer{"Append", 0, string(written), err})
 	for _, a := range answers {
 		if (a.err == nil) != (wantErr == nil) {
 			return fmt.Errorf("%s: %v, and Parse %v", a.by, a.err, wantErr)
@@ -675,8 +675,8 @@ func askStrings(c suiteCase, f *identifier.Format) error {
 			return fmt.Errorf("%s answers %q, %v", name, text, ok)
 		}
 	}
-	if f.WritableString(c.text) != (wantErr == nil) {
-		return fmt.Errorf("WritableString answers %v", wantErr != nil)
+	if f.Writable(c.text) != (wantErr == nil) {
+		return fmt.Errorf("Writable answers %v", wantErr != nil)
 	}
 	return nil
 }
@@ -705,7 +705,7 @@ func askWrite(c suiteCase, f *identifier.Format) (refused bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	written, werr := f.AppendString(nil, id)
+	written, werr := f.Append(nil, id)
 	again, rerr := f.Parse(id)
 	var le *identifier.LimitError
 	if werr != nil {
@@ -715,7 +715,7 @@ func askWrite(c suiteCase, f *identifier.Format) (refused bool, err error) {
 		}
 		return true, nil
 	}
-	if string(written) != id || rerr != nil || again != id || !f.WritableString(id) {
+	if string(written) != id || rerr != nil || again != id || !f.Writable(id) {
 		return false, fmt.Errorf("the identifier %q is written %q and read back %q, %v", id, written, again, rerr)
 	}
 	return false, nil
