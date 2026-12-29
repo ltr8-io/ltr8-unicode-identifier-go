@@ -101,7 +101,8 @@ func uidOptions(options map[string]any, callers *Callers) (any, error) {
 	}
 	profile, err := identifier.NewProfile(p)
 	if err != nil {
-		return nil, fmt.Errorf("NewProfile refused the profile: %w", err)
+		// The profile's own refusal, a step of the options (StepRefusals), returned as it is.
+		return nil, err
 	}
 	o := identifier.Options{Profile: profile}
 	if n, set := options["min_length"].(int64); set {
@@ -264,6 +265,7 @@ var uidFormat = &FormatAdapter{
 		KindLimit:      reflect.TypeFor[*identifier.LimitError](),
 	},
 	OptionsRefusal: reflect.TypeFor[*identifier.OptionError](),
+	StepRefusals:   []reflect.Type{reflect.TypeFor[*identifier.ProfileError]()},
 	Value: func(fields any) (any, error) {
 		if s, ok := fields.(string); ok {
 			return s, nil
