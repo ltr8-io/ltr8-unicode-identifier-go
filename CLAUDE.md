@@ -54,7 +54,7 @@ Six rules are the project's:
 **This list is the CI job, in order** (`.github/workflows/ci.yml`).
 
 ```bash
-./scripts/fetch-references.sh      # the hub's data and suite, and NormalizationTest.txt
+./scripts/fetch-references.sh      # the hub's data, suite and tools, and NormalizationTest.txt
 test -z "$(gofmt -l .)"
 go mod tidy -diff
 go vet ./...
@@ -73,10 +73,12 @@ another Go than the one installed. `GOARCH=386 go test` does not run on darwin: 
 `go test -run '^$' -bench .` times the dearest texts, and a row checks the answer of what it times
 before the clock.
 
-The data and the suite are pinned by one commit in `scripts/fetch-references.sh`, and moving it is a
-change like any other. **A suite that is not fetched fails the tests**, and is never skipped.
-`LTR8_HUB_UNICODE_IDENTIFIER` names another checkout of the hub, so that this port is tested on a
-change to the suite before the pin moves. A text that the fuzzing finds at fault is written to
+The data and the suite are pinned by one commit in `scripts/fetch-references.sh`, which writes it
+to the checkout's `PIN`, and moving it is a change like any other. **A suite that is not fetched
+fails the tests**, and is never skipped. The reader's plants run the hub's own tool on `python3`,
+or on the Python that `LTR8_HUB_TOOLS_PYTHON` names, of 3.13 or later; a tool that fails fails the
+test. `LTR8_HUB_UNICODE_IDENTIFIER` names another checkout of the hub, so that this port is tested
+on a change to the suite before the pin moves. A text that the fuzzing finds at fault is written to
 `testdata/fuzz/`, and is committed with the fix.
 
 ## A change
@@ -151,23 +153,83 @@ port of the project is ready, and with a patch when it is ready itself. The step
 Each is easy to break silently; the test that holds it is named.
 
 - **Every case of the hub's suite runs and passes**, but the 55 of a lone surrogate, which a Go
-  string cannot hold, and on a Go of Unicode 15.0 the 110 of a joiner, which no `XID_Continue` of
-  15.0 admits (`TestHub`). The port declares that it lacks `lone_surrogates`, and `joiners` on 1.26.
-  It has `octets` and runs those 296 by every read, `ParseBytes` among them. A `max_length` of 0 is
-  a length set, which a format refuses, so the 4 cases that state one run as the refusals they are,
-  and the hub's Allowed differences do not apply to this port. Every case is asked of every read of
-  `Standard`, where it has no option, and of a format of its options: of the text, of a range of a
-  larger text, whose index counts from the larger text's start, and of a range of octets, by each
-  read, its quiet form, the value function and the check, and of the text as given and its write;
-  and an accepted case's identifier is written and read back as itself, or refused by both for a run
-  of marks its form lengthened, which 66 cases are. The counts are asserted, by family, by format
-  and in all, and against the hub's README; the suite is at its pin (`TestTheSuiteIsAtItsPin`); a
-  suite that is not there fails, and `hubDirectory` never skips (`TestAMissingSuiteFails`).
-  `suite_test.go` reads a hub's suite and knows nothing of identifiers, so that another port copies
-  it, and its own tests are `TestTextValues`.
-- **The reader fails what is wrong**: a planted wrong answer of each member a case can state, and
-  each fault of the suite's shape, fail it through the function that runs the suite
-  (`TestAPlantedWrongAnswerFailsTheReader`, `TestAPlantedFaultOfTheSuiteFailsTheReader`).
+  string cannot hold, and on a Go of Unicode 15.0 the 111 of a joiner, which no `XID_Continue` of
+  15.0 admits (`TestTheSuitePasses`). The port declares that it lacks `lone_surrogates`, and the run
+  declares `joiners` on a host of 15.0, as the hub's README has it of its own capability. It has
+  `octets` and runs those 296 by every read. A `max_length` of 0 is a length set, which a format
+  refuses, so the 4 cases that state one run as the refusals they are, and the hub's Allowed
+  differences do not apply to this port. The suite is asked by the reader of case format version 3
+  in `hubsuite/`, of package `hubsuite_test`, of tests alone. Its `adapter_test.go` is the one file
+  of it that names this library: it states the library as the reader asks it, and the figures of
+  the run at the pin, each entry point's questions exactly, of a host of 15.0 and of a later one.
+  Every other file of `hubsuite/` is the same in every Go port of the family, and names no library
+  (`TestTheSharedFilesNameNoLibrary`). Each case is asked of every read in each of its forms, a
+  string, a range of one among octets of no UTF-8 and among characters the format reads, and octets
+  whole, among others, with room past them and cut at their end; of the format of its options, of
+  `Standard` where it has none, and of one made with the reader's caller refusals; of `Append` and
+  `Writable`, into a destination with room and into a full one; and each value of a length refusal
+  read again is written again. The line states every figure (`TestTheLineStatesEveryFigure`). The
+  figures are those a count of the case files makes (`TestTheFiguresAreCountedFromTheCases`), and a
+  run is held to them exactly (`TestTheFiguresOfTheAdapterAreHeld`). The suite is at its pin, and a
+  checkout at another commit or of none is a fault, never a skip; a git checkout is held by its
+  HEAD and its status (`TestACheckoutAtAnotherCommitOrNoneIsAFault`,
+  `TestAGitCheckoutIsHeldByItsCommitAndItsStatus`, `TestTheEnvironmentNamesACheckoutHeldToThePin`,
+  `TestTheScriptFetchesThePin`, `TestNoTestIsSkipped`). The shared `TestMain` refuses a `-run` or
+  a `-skip` that leaves out `TestTheSuitePasses`, and `-short`, so that one test is run beside it,
+  as `go test -run 'TestTheSuitePasses|TestName' ./hubsuite/`
+  (`TestASelectionThatLeavesOutTheSuiteIsRefused`). An allowed difference is judged both ways
+  (`TestAnAllowedDifferenceIsJudgedBothWays`).
+- **The reader fails what is wrong.** Each plant of the hub's own tool, of an answer, of a layout
+  and of a write, fails it by the hold its note names (`TestEachPlantOfTheHubFailsByItsHold`), and
+  so does each table of the README it reads, planted (`TestEachTableOfTheReadmeIsHeldBothWays`).
+  Each entry point planted wrong, or left out, fails its case, and so does the library's refusal in
+  place of the reader's caller refusal (`TestEachEntryPlantedWrongFails`,
+  `TestEachEntryLeftOutFails`, `TestALibraryRefusalInPlaceOfACallersFails`). The reader's own tests
+  ask a made-up library of `hubsuite/madeup_test.go` through a made-up hub, and plant a fault of
+  each hold in it: an answer, a refusal held whole, nothing of the input in a refusal of a read or a
+  write, a caller's refusal handed what the shape names, a spelling out of bounds and its read back,
+  ranges and octets as Go has them, checks that agree, and a difference
+  (`TestTheMadeUpSuitePasses`, `TestEachFaultOfTheLibraryFailsByItsHold`,
+  `TestEveryPlantIsOfTheLibrary`, `TestAWritersReasonGivenAsALimitIsHeldByName`,
+  `TestTheEntriesOfTheMadeUpLibraryAreHeld`, `TestTheMadeUpFiguresAreCountedFromTheCases`,
+  `TestEachTableOfTheMadeUpReadmeIsHeldBothWays`, `TestTheListingIsHeldToTheReadmeBothWays`,
+  `TestAMadeUpCheckoutAtAnotherCommitIsAFault`, `TestAMadeUpDifferenceIsHeldBothWays`,
+  `TestEachExportIsAskedOrSetAside`, `TestWhatIsNotHeldIsListed`,
+  `TestARefusalOfAnotherPackageIsAFault`, `TestTheSurroundingsOfARangeAreHeld`,
+  `TestAQuestionTheShapeDoesNotAskIsAFault`, `TestEachArgumentTheShapeNamesIsHanded`,
+  `TestAWriteThatIsAFunctionIsNamedForIt`, `TestARefusalThatWrapsIsHeldToWhatTheAdapterStates`,
+  `TestACaseSkippedByTwoDeclarationsIsCountedOnce`,
+  `TestAnAnswerPlantedOnASkippedCaseIsPlantedAgain`, `TestTheFormsOfAReadAreHeld`,
+  `TestABoundHandedIsHeldThoughTheAdapterReadsItNot`, `TestTheFigureOfAnOptionIsHeld`,
+  `TestContinuesAreHeldToCharactersTheFormatReads`, `TestAWriteWithNoSpellingIsListed`,
+  `TestAFigureOfNoNameAskedIsAFault`, `TestOctetsAreCountedByMaximalSubparts`,
+  `TestThePartsHiddenAreHeldOfAReadThatIsAFunction`, `TestAStringOfBase16IsReadAsOctets`,
+  `TestAWriteThatIsAFunctionAnswersAText`, `TestTheProseOfTheLengthsIsHeldOfMaxLengthAlone`,
+  `TestTheCountedFiguresHoldEachName`, `TestEachPartOfARefusalAndAValueIsHeld`,
+  `TestALengthRowWithAnOptionHoldsTheCasesThatSetIt`,
+  `TestALimitOfTwoEndsHoldsATextToTheEndItBreaks`, `TestTwoMapsOfJSONAreTheSameOnlyByEveryKey`,
+  `TestALengthOfNeitherEndIsBrokenByAnyOtherCount`,
+  `TestThePartnerOfACaseIsOfItsFormatOptionsAndBound`, `TestTheRefusalACaseAsksIsOfItsKind`,
+  `TestTheSmallRulesOfAPortsRefusal`, `TestTheWordsOfARefusalAreHeldInEachForm`,
+  `TestATextIsAlteredOnlyPastTheIndex`, `TestACapabilityIsKnownByEachThatNamesIt`,
+  `TestTheFigureOfABoundIsOfItsOptionAndItsRow`,
+  `TestARefusalInsideAnotherIsOfTheLibraryToADepth`, `TestTheToolsNoteOfNoPlantIsNoPlant`,
+  `TestAWriteDeclinesOnlyForTheCauseStated`,
+  `TestAWriteThatIsAFunctionTakesTheFormatOnlyWhereItsFirstParameterDoes`,
+  `TestTheNotesAreOneLineOfEachKind`, `TestAConstraintInForceByARuleIsStated`,
+  `TestAMemberOfATypeOfSeveralFormatsIsStatedOnce`, `TestACaseAskedInNoRangeIsListed`,
+  `TestAnAnswerIsComparedByItsType`, `TestOneTypeMayBeTheRefusalOfSeveralKinds`,
+  `TestAFigureOfSeveralValuesIsHeldByEach`, `TestAFigureOfTheReadmeIsReadWithItsUnit`,
+  `TestTheDigitBoundOfAWriteIsHeld`, `TestARunIsJudgedByMovingItAndByTheWordsOfOtherCases`,
+  `TestARunOfTheTextAWriteWouldWriteIsListed`, `TestARunOfAnOctetsCaseIsMovedInTheOctets`,
+  `TestAFormatOfNoHiddenPartsIsListed`, `TestAReadWhoseReceiverTakesNoCallerIsStated`,
+  `TestAnEntryUnderNoOptionIsHeldToTheStandardFormat`,
+  `TestAnAccessorOfFieldsIsCountedAndASetAsideNamesATest`). Each check of the suite's files and of
+  its README, and each statement of the adapter, planted wrong in the made-up hub, is found
+  (`TestEachFaultOfTheMadeUpSuiteIsFound`, `TestEachStatementOfTheMadeUpAdapterIsHeld`).
+- **Each export no case asks is held by a test of the port**, which the adapter names:
+  `ScriptNamed` (`TestAScriptIsFoundByItsLongName`) and `ErrText`
+  (`TestATextThatNamesNoValueIsErrText`) among them.
 - **Each property is the file's, over every code point**, read a second time in the tests' own
   words from the hub's `ucd/`: `ID_Start`, `ID_Continue`, `XID_Start`, `XID_Continue` and
   `Default_Ignorable_Code_Point` (`TestCorePropertiesAgainstTheFile`), `White_Space` and
@@ -260,7 +322,7 @@ Each is easy to break silently; the test that holds it is named.
   `*LimitError`: `Limit` `INPUT_LENGTH`, `Bound` 8192 and the byte `Index` of the 8,193rd code
   point, and nothing of the text. It is neither a `*SyntaxError` nor a `*ConstraintError`
   (`TestTheInputCeilingIsOfTheTextAsItIsGiven`, `TestALimitErrorHoldsNothingOfTheText`). The hub's
-  README must list exactly that limit and the next, with their figures (`TestHub`).
+  README must list exactly that limit and the next, with their figures (`TestTheSuitePasses`).
 - **More than 30 marks in a row is the second limit, and no form or option moves it.** It is a
   `*LimitError`: `Limit` `MARKS_IN_A_ROW`, `Bound` 30 and the byte `Index` of the run's first mark,
   and nothing of the text. A mark is a code point of `Mn`, `Mc` or `Me` by the Go's Unicode, and

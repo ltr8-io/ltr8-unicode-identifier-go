@@ -280,7 +280,7 @@ What turns on Unicode follows the Go that builds the program, and no version is 
 `HostVersion()` says which Unicode that is. A character a Go of 15.0 does not assign has no
 property: it is not an identifier character, and a refusal of it does not claim it is invalid in
 18.0. U+200C and U+200D are no `XID_Continue` on a Go of 15.0, so the joiner contexts of UTS #39,
-Section 3.1.1.1, admit nothing there: the 110 cases of the suite that need them are skipped on 1.26
+Section 3.1.1.1, admit nothing there: the 111 cases of the suite that need them are skipped on 1.26
 and run on 1.27.
 
 ## Lengths
@@ -503,8 +503,10 @@ The library is written from the documents of its hub,
 and refuses; `docs/surface.md`, each question's name; and `docs/differences.md`, where a port
 answers otherwise on purpose. Its tables are generated from the hub's `ucd/` directory, and its
 format is held to the hub's stated cases, `conformance/cases/`, at the commit that
-`scripts/fetch-references.sh` pins. The standards are [UAX
-#31](https://www.unicode.org/reports/tr31/), [UAX #15](https://www.unicode.org/reports/tr15/) and
+`scripts/fetch-references.sh` pins, by the reader of version 3 of the case format in `hubsuite/`.
+The standards are
+[UAX #31](https://www.unicode.org/reports/tr31/),
+[UAX #15](https://www.unicode.org/reports/tr15/) and
 [UTS #39](https://www.unicode.org/reports/tr39/), and the Unicode Standard's chapter 3 for the
 folds.
 
@@ -517,8 +519,8 @@ and `golang.org/x/text`, for normalization.
 ## Building
 
 ```bash
-./scripts/fetch-references.sh   # the hub's data and suite, and Unicode's NormalizationTest.txt
-go test ./...
+./scripts/fetch-references.sh   # the hub's data, suite and tools, and NormalizationTest.txt
+go test ./...                   # hubsuite/ runs the hub's tool, on a Python of 3.13 or later
 go run ./internal/gen           # write the tables again from the data
 ```
 
