@@ -1,5 +1,7 @@
 package identifier
 
+import "strconv"
+
 // The lengths of a Format, in code points of the value, which is the text in the profile's form.
 const (
 	// DefaultMaxLength is the greatest length of a value that a format admits where none is set.
@@ -124,10 +126,10 @@ func (f *Format) check() {
 // A ReadRefusal makes the error that a refused read of a [Format] returns, and the read returns it
 // as it is. A format is made with one, or with nil for the library's own. A method is called only
 // where a read refuses: never by a TryParse or a Valid. Each is handed the very string the read was
-// given, the same string, and the range read; a read of a []byte hands the whole array as a new
-// string, made for the call alone, whose every byte is the array's. Then the format that refused,
-// and why. Every index is a byte of text, counted from its start and not from from. An error
-// answered must not be nil: a nil one panics.
+// given, the same string, and the range read; a read of a []byte hands the array up to the range's
+// end as a new string, made for the call alone, whose every byte is the array's. Then the format
+// that refused, and why. Every index is a byte of text, counted from its start and not from from.
+// An error answered must not be nil: a nil one panics.
 //
 // There is one method for each kind of refusal that a read reaches, since every format has a bound
 // on a value's length and limits on what it reads, whatever its options.
@@ -255,12 +257,24 @@ func (r reading) libraryError(from int) error {
 }
 
 // refuseRead makes the error of a read refused. The library's own is made with nothing counted and
-// nothing copied.
-func refuseRead[T text](f *Format, text T, from, to int, r reading) error {
+// nothing copied. A caller's of a []byte is handed the array up to the range's end as a string:
+// given, the copy of the range that the form was asked of, where the range starts at 0 and passed
+// the limits, and a copy made for the call otherwise.
+func refuseRead[T text](f *Format, text T, from, to int, r reading, given string) error {
 	if f.read == nil {
 		return r.libraryError(from)
 	}
-	whole := stringOf(text)
+	var whole string
+	switch t := any(text).(type) {
+	case string:
+		whole = t
+	case []byte:
+		if from == 0 && len(given) == to {
+			whole = given
+		} else {
+			whole = string(t[:to])
+		}
+	}
 	switch {
 	case r.limit != "":
 		return answered(f.read.Limit(whole, from, to, f, r.limit, r.bound, from+r.index), "ReadRefusal", "Limit")
@@ -270,6 +284,18 @@ func refuseRead[T text](f *Format, text T, from, to int, r reading) error {
 	}
 	return answered(f.read.Syntax(whole, from, to, f, r.rule, from+r.index, r.value, r.valueIndex),
 		"ReadRefusal", "Syntax")
+}
+
+// part answers text[from:to], and panics where the range is out of the text: from below 0, to
+// below from, or to past len(text). A []byte slice expression checks to against the capacity and
+// not the length, so the check is made here, for a string and a []byte alike, before any octet is
+// read: a read never reaches octets past the length that the caller passed.
+func part[T text](text T, from, to int) T {
+	if from < 0 || to < from || to > len(text) {
+		panic("identifier: the range [" + strconv.Itoa(from) + ":" + strconv.Itoa(to) +
+			"] is out of a text of " + strconv.Itoa(len(text)) + " bytes")
+	}
+	return text[from:to]
 }
 
 func answered(err error, refusal, method string) error {
@@ -282,17 +308,17 @@ func answered(err error, refusal, method string) error {
 // read judges text[from:to], and answers the reading and the range as a string: a slice of a
 // string, and the octets of a []byte copied once.
 func read[T text](f *Format, text T, from, to int, wantIndex bool) (reading, string) {
-	part := text[from:to]
-	if s, ok := any(part).(string); ok {
+	p := part(text, from, to)
+	if s, ok := any(p).(string); ok {
 		return f.judge(s, wantIndex), s
 	}
-	return f.judgeBytes(any(part).([]byte), wantIndex)
+	return f.judgeBytes(any(p).([]byte), wantIndex)
 }
 
 func parse[T text](f *Format, text T, from, to int) (string, error) {
-	r, _ := read(f, text, from, to, true)
+	r, given := read(f, text, from, to, true)
 	if r.refused {
-		return "", refuseRead(f, text, from, to, r)
+		return "", refuseRead(f, text, from, to, r, given)
 	}
 	return r.value, nil
 }
@@ -308,7 +334,7 @@ func tryParse[T text](f *Format, text T, from, to int) (string, bool) {
 func parseString[T text](f *Format, text T, from, to int) (string, error) {
 	r, given := read(f, text, from, to, true)
 	if r.refused {
-		return "", refuseRead(f, text, from, to, r)
+		return "", refuseRead(f, text, from, to, r, given)
 	}
 	return given, nil
 }
@@ -340,7 +366,8 @@ func validText[T text](f *Format, text T, from, to int) bool {
 func (f *Format) Parse(text string) (string, error) { return parse(f, text, 0, len(text)) }
 
 // ParseRange reads text[from:to] as [Format.Parse] reads a text. An index of a refusal counts from
-// the start of text, and not from from. A range out of the text panics, as text[from:to] does. An
+// the start of text, and not from from. A range out of the text panics, with a message that names
+// the range and the text's length. An
 // identifier that is the range itself is a slice of text, and keeps the larger text in memory;
 // [strings.Clone] frees it.
 func (f *Format) ParseRange(text string, from, to int) (string, error) {
@@ -350,7 +377,8 @@ func (f *Format) ParseRange(text string, from, to int) (string, error) {
 // ParseBytes reads text[from:to] as [Format.Parse] reads a text. The limits are judged of the
 // octets where they are; a range that passes them is copied once, to the string that is put in
 // the form, which is the identifier where the form leaves it as it is. An index counts octets from
-// the start of text. A range out of the array panics.
+// the start of text. A range out of the array's length panics, as one out of a string does, though
+// the array's capacity holds more.
 func (f *Format) ParseBytes(text []byte, from, to int) (string, error) {
 	return parse(f, text, from, to)
 }
@@ -422,31 +450,32 @@ func (f *Format) ValidBytes(text []byte, from, to int) bool { return validText(f
 // and the identifier, the range in the profile's form.
 type Value[V any] func(text string, from, to int, identifier string) V
 
-func parseValue[T text, V any](f *Format, text T, from, to int, value Value[V], wantIndex bool) (V, reading) {
+func parseValue[T text, V any](f *Format, text T, from, to int, value Value[V], wantIndex bool) (V, reading,
+	string) {
 	if value == nil {
 		panic("identifier: the value function is nil")
 	}
 	r, given := read(f, text, from, to, wantIndex)
 	if r.refused {
 		var zero V
-		return zero, r
+		return zero, r, given
 	}
 	if s, ok := any(text).(string); ok {
-		return value(s, from, to, r.value), r
+		return value(s, from, to, r.value), r, given
 	}
-	return value(given, 0, len(given), r.value), r
+	return value(given, 0, len(given), r.value), r, given
 }
 
 func readValue[T text, V any](f *Format, text T, from, to int, value Value[V]) (V, error) {
-	v, r := parseValue(f, text, from, to, value, true)
+	v, r, given := parseValue(f, text, from, to, value, true)
 	if r.refused {
-		return v, refuseRead(f, text, from, to, r)
+		return v, refuseRead(f, text, from, to, r, given)
 	}
 	return v, nil
 }
 
 func tryReadValue[T text, V any](f *Format, text T, from, to int, value Value[V]) (V, bool) {
-	v, r := parseValue(f, text, from, to, value, false)
+	v, r, _ := parseValue(f, text, from, to, value, false)
 	return v, !r.refused
 }
 

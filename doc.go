@@ -24,7 +24,7 @@
 // # Texts and indexes
 //
 // A text is a string, which holds any bytes, and an index counts bytes. A byte that is part of no
-// UTF-8 character is refused as a lone surrogate is in the other ports, at the first of them,
+// UTF-8 character is refused as the hub's rules refuse a lone surrogate, at the first of them,
 // before the form is applied. A position that is none is -1. An index outside the text panics, as a
 // slice does; one inside a character is read as a byte that is no UTF-8.
 //

@@ -12,14 +12,6 @@ import (
 // bound the copy to 32,768 bytes.
 type text interface{ string | []byte }
 
-// stringOf is the text as a string: a string itself, and the octets copied.
-func stringOf[T text](t T) string {
-	if s, ok := any(t).(string); ok {
-		return s
-	}
-	return string(any(t).([]byte))
-}
-
 func decodeRune[T text](t T, i int) (rune, int) {
 	if s, ok := any(t).(string); ok {
 		return utf8.DecodeRuneInString(s[i:])

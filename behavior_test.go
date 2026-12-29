@@ -1125,6 +1125,11 @@ func TestALengthRefusalCountsCodePoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	compat, err := identifier.NewFormat(identifier.Options{
+		Profile: profileOf(t, identifier.ProfileOptions{Normalization: identifier.NFKC}), MaxLength: new(int64(17))})
+	if err != nil {
+		t.Fatal(err)
+	}
 	const pad = "\u00e9 "
 	for _, tc := range []struct {
 		f    *identifier.Format
@@ -1140,6 +1145,9 @@ func TestALengthRefusalCountsCodePoints(t *testing.T) {
 			identifier.ConstraintError{Constraint: identifier.MaxLength, Count: 3, Bound: 2}},
 		{identifier.Standard, strings.Repeat(math, 257), identifier.ConstraintError{Constraint: identifier.MaxLength,
 			Count: 257, Bound: 256}},
+		// U+FDFA is one code point of three bytes, and NFKC makes 18 of it: the hub's case
+		// choice-lengths.the-value-grown.4.
+		{compat, "\ufdfa", identifier.ConstraintError{Constraint: identifier.MaxLength, Count: 18, Bound: 17}},
 	} {
 		whole := pad + tc.text + pad
 		octets := []byte(whole)

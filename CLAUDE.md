@@ -60,6 +60,7 @@ go mod tidy -diff
 go vet ./...
 go run ./internal/gen -check       # the tables are what the generator writes
 go test ./...
+go test -race -run 'TestDecodingIntoAUnicodeChangesNoOther|TestAFormatIsSharedByGoroutines' .
 go test -run '^$' -fuzz FuzzRead -fuzztime 30s -fuzzminimizetime 10x .
 GOARCH=386 go test ./...           # where an int has 32 bits; it runs on x86 alone
 ```
@@ -140,7 +141,8 @@ port of the project is ready, and with a patch when it is ready itself. The step
 - The least is public (`TestThePublicSurface`): a function can be added after 1.0.0 and not
   removed, and each exported name has a doc comment.
 - A position that is none is -1, and says so where it is documented. An index outside a text
-  panics, as slicing does; one inside a character is a byte that is no UTF-8.
+  panics, as slicing does, and a format's range with a message of its own; one inside a character
+  is a byte that is no UTF-8.
 - A function that holds a large array is `//go:noinline`, and no hash table of untrusted text is
   of the library's own: a `map` has a seeded hash.
 
@@ -148,8 +150,8 @@ port of the project is ready, and with a patch when it is ready itself. The step
 
 Each is easy to break silently; the test that holds it is named.
 
-- **Every case of the hub's suite runs and passes**, but the 39 of a lone surrogate, which a Go
-  string cannot hold, and on a Go of Unicode 15.0 the 107 of a joiner, which no `XID_Continue` of
+- **Every case of the hub's suite runs and passes**, but the 55 of a lone surrogate, which a Go
+  string cannot hold, and on a Go of Unicode 15.0 the 110 of a joiner, which no `XID_Continue` of
   15.0 admits (`TestHub`). The port declares that it lacks `lone_surrogates`, and `joiners` on 1.26.
   It has `octets` and runs those 296 by every read, `ParseBytes` among them. A `max_length` of 0 is
   a length set, which a format refuses, so the 4 cases that state one run as the refusals they are,
@@ -224,18 +226,24 @@ Each is easy to break silently; the test that holds it is named.
   (`TestTheZeroValuesAnswerAsTheHostDoes`). A format keeps none of the caller's pointers, and one
   made again from its accessors reads and writes as it does (`TestFormatOptions`,
   `TestTheAccessorsMakeTheFormatAgain`); any number of goroutines share one
-  (`TestAFormatIsSharedByGoroutines`).
+  (`TestAFormatIsSharedByGoroutines`, run with `-race`). A `Format` is no comparable type, and two
+  of the same options are two pointers (`TestTwoFormatsOfTheSameOptionsAreTwo`).
 - **Every read has three forms, which agree**: a whole `string`, a range of one, and a range of a
   `[]byte`, each with its quiet form and its check, and the value function's three; an index is into
-  the text given, a range out of it panics, and a range is read where it stands
-  (`TestARangeIsReadWhereItStands`, `TestAValueFunctionIsHandedTheTextAndTheRange`, `FuzzRead`). A
-  read of octets judges the limits where the octets are, and copies a range that passes them once
+  the text given, and a range is read where it stands (`TestARangeIsReadWhereItStands`,
+  `TestAValueFunctionIsHandedTheTextAndTheRange`, `FuzzRead`). A range out of the text panics with
+  the library's message before any octet is read, and the length of a `[]byte` bounds it and not its
+  capacity, which a slice expression alone would read to (`TestARangeOutOfTheTextPanics`). A read of
+  octets judges the limits where the octets are, and copies a range that passes them once
   (`TestAReadOfOctetsCopiesTheRangeOnce`); one past the ceiling reads no more of the array than a
-  read of a string does (`TestNoTextThatTheInputCeilingRefusesBySizeIsRead`).
+  read of a string does (`TestNoTextThatTheInputCeilingRefusesBySizeIsRead`). What a caller hands a
+  write is not trusted, a string that is no UTF-8 among it, and a read keeps nothing of the array
+  it was given (`TestWhatACallerHandsIsNeitherTrustedNorKept`).
 - **A caller's refusal is handed what the README says, and its error is returned unwrapped**: a
-  read's the very string it was given, the same memory, the range, an index from the text's start,
-  the value the form made where it changed the text and the index in it, a length's count and bound,
-  and a limit's figure and place; a write's the caller's own string, and no text for a length
+  read's the very string it was given, the same memory, and of octets the array to the range's end
+  as a string, the range, an index from the text's start, the value the form made where it changed
+  the text and the index in it, a length's count and bound, and a limit's figure and place; a
+  write's the caller's own string, and no text for a length
   (`TestACallersRefusalIsHandedWhatItSays`, `TestARefusalIsHandedTheVeryText`). No quiet read, check
   or successful call calls one (`TestTheQuietReadsCallNoRefusal`), and one that answers nil panics,
   as a nil value function does (`TestARefusalThatAnswersNilPanics`).
@@ -280,12 +288,17 @@ Each is easy to break silently; the test that holds it is named.
   at the first mark, and `BenchmarkParseOfARunOfMarksRefused` times that. A text that the form
   changed and that is refused for a character is the dearest refusal, whose index is found by
   O(log n) prefixes in the form:
-  `BenchmarkParseOfALongTextRefusedAtItsLastCharacter`. The figures are the README's.
+  `BenchmarkParseOfALongTextRefusedAtItsLastCharacter`. The count that a refusal for a length
+  holds is timed against `Valid`, which does not count, by `BenchmarkTheCountOfARefusedText`. The
+  figures are the README's.
 - **A value need not read again where its form lengthened a run of marks past 30.** The count is of
   the text as written (the hub's `docs/answers.md`, Marks in a row), so U+FF9E, U+FF9F, U+034E and
   27 of U+0344 are read under NFKC, whose value holds 57 marks in a row and is refused as a text
   (`TestAValueWhoseFormLengthenedARunIsRefusedWhenReadAgain`; `FuzzRead` holds any other value to
-  reading again as itself).
+  reading again as itself). A form lengthens a run from one mark it makes three of, and from a
+  letter after the run whose form begins with a mark: the text is read, and its identifier is
+  written as itself at 30 in a row and refused by the read and the write past it
+  (`TestARunThatAFormLengthensIsReadAndItsIdentifierJudgedAsWritten`).
 - **A refusal holds no character of the text.** A `SyntaxError` is a rule and an index, and no text
   and no value: its message is compared whole, and neither `%v`, `%+v`, `%#v` nor `json.Marshal` of
   an error prints a character of the text (`TestARefusalHoldsNoCharacterOfTheText`), and a refusal
@@ -307,9 +320,11 @@ Each is easy to break silently; the test that holds it is named.
   (`TestALongRunTheFormMakesAsOneIsAnsweredByItsStart`), to the scan of every prefix over random
   texts (`TestARandomTextIsRefusedWhereTheScanOfEveryPrefixRefusesIt`), to O(log n) prefixes in the
   form (`TestALongTextIsRefusedWithLogarithmicallyManyPrefixesInTheForm`), and to holding nothing of
-  the text (`TestARefusalOfAChangedTextHoldsNothingOfIt`). A caller that wants the value gives the
-  format a `ReadRefusal`, whose `Syntax` is handed it, or makes it with `Normalization().Apply` and
-  `Profile.Violation`.
+  the text (`TestARefusalOfAChangedTextHoldsNothingOfIt`). It is exact in bytes past a character
+  beyond U+FFFF, by every read, the write and a caller's refusal
+  (`TestAnIndexCountsBytesPastACharacterBeyondTheBasicPlane`). A caller that wants the value gives
+  the format a `ReadRefusal`, whose `Syntax` is handed it, or makes it with `Normalization().Apply`
+  and `Profile.Violation`.
 - **`Adds` answers the medial characters too**, and a profile's sets are canonical: two profiles of
   the same sets are `==` whatever order and repeats they were declared with, and the zero profile
   is the plain one (`TestAddsHoldsTheMedialCharacters`, `TestProfilesOfTheSameSetsAreEqual`).

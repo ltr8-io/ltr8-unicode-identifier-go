@@ -78,6 +78,9 @@ func TestACallersRefusalIsHandedWhatItSays(t *testing.T) {
 	plain, p := recording(t, identifier.Options{MinLength: new(int64(2)), MaxLength: new(int64(6))})
 	fold := profileOf(t, identifier.ProfileOptions{Normalization: identifier.NFKCCasefold})
 	folded, q := recording(t, identifier.Options{Profile: fold})
+	// U+FDFA is one code point that NFKC makes 18 of: a count of the text would be 1.
+	compat := profileOf(t, identifier.ProfileOptions{Normalization: identifier.NFKC})
+	grown, g := recording(t, identifier.Options{Profile: compat, MaxLength: new(int64(2))})
 	marks := "a" + strings.Repeat("\u0301", 31)
 	ceiling := strings.Repeat("a", 8193)
 	for _, tc := range []struct {
@@ -90,8 +93,30 @@ func TestACallersRefusalIsHandedWhatItSays(t *testing.T) {
 			`read Syntax "ab!" 0 3 6 NOT_IDENTIFIER_CHARACTER 2 "" -1`},
 		{"ParseRange", func() error { _, err := plain.ParseRange("\u00e9ab!cd", 2, 5); return err }, p,
 			`read Syntax "\u00e9ab!cd" 2 5 6 NOT_IDENTIFIER_CHARACTER 4 "" -1`},
+		// A read of octets hands the array up to the range's end, and not past it.
 		{"ParseBytes", func() error { _, err := plain.ParseBytes([]byte("\u00e9ab!cd"), 2, 5); return err }, p,
-			`read Syntax "\u00e9ab!cd" 2 5 6 NOT_IDENTIFIER_CHARACTER 4 "" -1`},
+			`read Syntax "\u00e9ab!" 2 5 6 NOT_IDENTIFIER_CHARACTER 4 "" -1`},
+		{"ParseBytes of a range from 0", func() error { _, err := plain.ParseBytes([]byte("ab!cd"), 0, 3); return err }, p,
+			`read Syntax "ab!" 0 3 6 NOT_IDENTIFIER_CHARACTER 2 "" -1`},
+		{"ParseStringBytes, a length", func() error {
+			_, err := plain.ParseStringBytes([]byte("abcdefg!"), 0, 7)
+			return err
+		}, p, `read Length "abcdefg" 0 7 6 MAX_LENGTH 7 6`},
+		{"ParseValueBytes", func() error {
+			_, err := identifier.ParseValueBytes(folded, []byte("xA\u00ad!y"), 1, 5,
+				func(string, int, int, string) int { return 0 })
+			return err
+		}, q, `read Syntax "xA\u00ad!" 1 5 256 NOT_IDENTIFIER_CHARACTER 4 "a!" 1`},
+		{"ParseValueBytes of a whole array", func() error {
+			_, err := identifier.ParseValueBytes(folded, []byte("!"), 0, 1, func(string, int, int, string) int { return 0 })
+			return err
+		}, q, `read Syntax "!" 0 1 256 NOT_START_CHARACTER 0 "" -1`},
+		{"Parse, a length the form grew", func() error { _, err := grown.Parse("\ufdfa"); return err }, g,
+			`read Length "\ufdfa" 0 3 2 MAX_LENGTH 18 2`},
+		{"ParseRange, a length the form grew", func() error { _, err := grown.ParseRange("a\ufdfab", 1, 4); return err }, g,
+			`read Length "a\ufdfab" 1 4 2 MAX_LENGTH 18 2`},
+		{"AppendString, a length the form grew", func() error { _, err := grown.AppendString(nil, "\ufdfa"); return err }, g,
+			`write Length 2 MAX_LENGTH 18 2`},
 		{"ParseRange of a range that starts with no character", func() error {
 			_, err := plain.ParseRange("ab\xffcd", 2, 5)
 			return err
@@ -396,8 +421,8 @@ func TestAValueFunctionIsHandedTheTextAndTheRange(t *testing.T) {
 }
 
 // A read of a range reads nothing outside it, and answers a slice of the text where the form leaves
-// it as it is; a read of octets answers a string of its own. A range out of the text panics, as
-// slicing does.
+// it as it is; a read of octets answers a string of its own. A range out of the text panics
+// (TestARangeOutOfTheTextPanics).
 func TestARangeIsReadWhereItStands(t *testing.T) {
 	text := "1\u0301abc\u0301!"
 	got, err := identifier.Standard.ParseRange(text, 3, 6)
@@ -472,5 +497,217 @@ func TestAFormatIsSharedByGoroutines(t *testing.T) {
 	wg.Wait()
 	if f.MaxLength() != 16 || f.Profile().Normalization() != identifier.NFKCCasefold {
 		t.Errorf("the format followed the caller's options: %d, %v", f.MaxLength(), f.Profile().Normalization())
+	}
+}
+
+// A range out of the text panics, with the library's message, before any octet is read: from below
+// 0, to below from, or to past the text's length. A []byte's capacity is no part of it: octets past
+// len(b) are none the caller passed, and a slice expression alone would read them.
+func TestARangeOutOfTheTextPanics(t *testing.T) {
+	spare := func() []byte {
+		b := make([]byte, 2, 16)
+		copy(b[:16], "abcdefXYZ")
+		return b
+	}
+	f := identifier.Standard
+	ranged := map[string]func(text string, b []byte, from, to int){
+		"ParseRange":          func(s string, _ []byte, from, to int) { _, _ = f.ParseRange(s, from, to) },
+		"TryParseRange":       func(s string, _ []byte, from, to int) { _, _ = f.TryParseRange(s, from, to) },
+		"ParseStringRange":    func(s string, _ []byte, from, to int) { _, _ = f.ParseStringRange(s, from, to) },
+		"TryParseStringRange": func(s string, _ []byte, from, to int) { _, _ = f.TryParseStringRange(s, from, to) },
+		"ValidRange":          func(s string, _ []byte, from, to int) { _ = f.ValidRange(s, from, to) },
+		"ParseValueRange": func(s string, _ []byte, from, to int) {
+			_, _ = identifier.ParseValueRange(f, s, from, to, rangeOf)
+		},
+		"TryParseValueRange": func(s string, _ []byte, from, to int) {
+			_, _ = identifier.TryParseValueRange(f, s, from, to, rangeOf)
+		},
+		"ParseBytes":          func(_ string, b []byte, from, to int) { _, _ = f.ParseBytes(b, from, to) },
+		"TryParseBytes":       func(_ string, b []byte, from, to int) { _, _ = f.TryParseBytes(b, from, to) },
+		"ParseStringBytes":    func(_ string, b []byte, from, to int) { _, _ = f.ParseStringBytes(b, from, to) },
+		"TryParseStringBytes": func(_ string, b []byte, from, to int) { _, _ = f.TryParseStringBytes(b, from, to) },
+		"ValidBytes":          func(_ string, b []byte, from, to int) { _ = f.ValidBytes(b, from, to) },
+		"ParseValueBytes": func(_ string, b []byte, from, to int) {
+			_, _ = identifier.ParseValueBytes(f, b, from, to, rangeOf)
+		},
+		"TryParseValueBytes": func(_ string, b []byte, from, to int) {
+			_, _ = identifier.TryParseValueBytes(f, b, from, to, rangeOf)
+		},
+	}
+	// A format whose refusal is the caller's reads through another path to the refusal.
+	h := &handed{}
+	own, err := identifier.NewFormat(identifier.Options{ReadRefusal: h})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ranged["ParseBytes, a caller's refusal"] = func(_ string, b []byte, from, to int) { _, _ = own.ParseBytes(b, from, to) }
+	ranged["ParseValueBytes, a caller's refusal"] = func(_ string, b []byte, from, to int) {
+		_, _ = identifier.ParseValueBytes(own, b, from, to, rangeOf)
+	}
+	for name, call := range ranged {
+		for _, r := range []struct{ from, to int }{{0, 9}, {0, 3}, {-1, 1}, {2, 1}, {3, 3}} {
+			want := fmt.Sprintf("identifier: the range [%d:%d] is out of a text of 2 bytes", r.from, r.to)
+			func() {
+				defer func() {
+					if got := recover(); fmt.Sprint(got) != want {
+						t.Errorf("%s of [%d:%d]: %v, want %q", name, r.from, r.to, got, want)
+					}
+				}()
+				call("ab", spare(), r.from, r.to)
+			}()
+		}
+	}
+	if len(h.calls) != 0 {
+		t.Errorf("a range out of the text reached the refusal: %q", h.calls)
+	}
+}
+
+// A Format is not comparable, so == of two does not compile, and two *Format of the same options
+// are two formats: a pointer is equal to itself alone.
+func TestTwoFormatsOfTheSameOptionsAreTwo(t *testing.T) {
+	if reflect.TypeFor[identifier.Format]().Comparable() {
+		t.Error("a Format is comparable")
+	}
+	o := identifier.Options{MaxLength: new(int64(9))}
+	one, err1 := identifier.NewFormat(o)
+	two, err2 := identifier.NewFormat(o)
+	if err1 != nil || err2 != nil || one == two || one == identifier.Standard {
+		t.Errorf("two formats of the same options: %p, %p, %v, %v", one, two, err1, err2)
+	}
+	if one.MaxLength() != two.MaxLength() || one.Profile() != two.Profile() || one.MinLength() != two.MinLength() {
+		t.Error("two formats of the same options answer otherwise")
+	}
+}
+
+// An index is compared exactly, in bytes of the text given: past a character beyond U+FFFF, of
+// four bytes, and in a range placed after one, by every read, the write and a caller's refusal.
+func TestAnIndexCountsBytesPastACharacterBeyondTheBasicPlane(t *testing.T) {
+	math := "\U0001D400" // MATHEMATICAL BOLD CAPITAL A, an XID_Start of four bytes.
+	h := &handed{}
+	own, err := identifier.NewFormat(identifier.Options{ReadRefusal: h, WriteRefusal: writes{h}})
+	must(t, err)
+	const pad = "\U0001F600\u00e9"
+	for _, tc := range []struct {
+		text  string
+		want  error
+		calls []string // What a caller's refusal is handed, of ParseBytes of the range and of AppendString.
+	}{
+		{math + "a!", &identifier.SyntaxError{Rule: identifier.RuleNotIdentifierCharacter, Index: 5}, []string{
+			`read Syntax "\U0001f600\u00e9\U0001d400a!" 6 12 256 NOT_IDENTIFIER_CHARACTER 11 "" -1`,
+			`write Syntax "\U0001d400a!" 256 NOT_IDENTIFIER_CHARACTER 5 "" -1`}},
+		{math + "\xff", &identifier.SyntaxError{Rule: identifier.RuleNotIdentifierCharacter, Index: 4}, []string{
+			`read Syntax "\U0001f600\u00e9\U0001d400\xff" 6 11 256 NOT_IDENTIFIER_CHARACTER 10 "" -1`,
+			`write Syntax "\U0001d400\xff" 256 NOT_IDENTIFIER_CHARACTER 4 "" -1`}},
+		{math + math + "\xed\xa0\x80", &identifier.SyntaxError{Rule: identifier.RuleNotIdentifierCharacter, Index: 8},
+			[]string{
+				`read Syntax "\U0001f600\u00e9\U0001d400\U0001d400\xed\xa0\x80" 6 17 256 NOT_IDENTIFIER_CHARACTER 14 "" -1`,
+				`write Syntax "\U0001d400\U0001d400\xed\xa0\x80" 256 NOT_IDENTIFIER_CHARACTER 8 "" -1`}},
+		{math + strings.Repeat("\u0301", 31),
+			&identifier.LimitError{Limit: identifier.LimitMarksInARow, Bound: 30, Index: 4}, []string{`read Limit 72 6 72 256 MARKS_IN_A_ROW 30 10`, `write Limit 66 256 MARKS_IN_A_ROW 30 4`}},
+	} {
+		whole := pad + tc.text + pad
+		from, to := len(pad), len(pad)+len(tc.text)
+		answers := map[string]error{}
+		_, answers["Parse"] = identifier.Standard.Parse(tc.text)
+		_, answers["ParseString"] = identifier.Standard.ParseString(tc.text)
+		_, answers["AppendString"] = identifier.Standard.AppendString(nil, tc.text)
+		for by, err := range answers {
+			if !reflect.DeepEqual(err, tc.want) {
+				t.Errorf("%s of %+q: %v, want %v", by, tc.text, err, tc.want)
+			}
+		}
+		shifted := shifted(tc.want, from)
+		ranged := map[string]error{}
+		_, ranged["ParseRange"] = identifier.Standard.ParseRange(whole, from, to)
+		_, ranged["ParseBytes"] = identifier.Standard.ParseBytes([]byte(whole), from, to)
+		_, ranged["ParseStringBytes"] = identifier.Standard.ParseStringBytes([]byte(whole), from, to)
+		for by, err := range ranged {
+			if !reflect.DeepEqual(err, shifted) {
+				t.Errorf("%s of %+q: %v, want %v", by, tc.text, err, shifted)
+			}
+		}
+		h.calls = nil
+		_, _ = own.ParseBytes([]byte(whole), from, to)
+		_, _ = own.AppendString(nil, tc.text)
+		if !reflect.DeepEqual(h.calls, tc.calls) {
+			t.Errorf("%+q: a caller's refusal is handed %q, want %q", tc.text, h.calls, tc.calls)
+		}
+	}
+}
+
+// What a caller hands a write is not trusted: a string that is no UTF-8 is refused as its read
+// refuses it, at its first byte that is part of no character, and the destination is left as it
+// was given, to its capacity. A read of octets keeps nothing of the array: a change to it after the
+// read changes no answer.
+func TestWhatACallerHandsIsNeitherTrustedNorKept(t *testing.T) {
+	for text, want := range map[string]*identifier.SyntaxError{
+		"ab\xff":            {Rule: identifier.RuleNotIdentifierCharacter, Index: 2},
+		"\xed\xa0\x80":      {Rule: identifier.RuleNotStartCharacter, Index: 0},
+		"a\xc3":             {Rule: identifier.RuleNotIdentifierCharacter, Index: 1},
+		"a\xf4\x90\x80\x80": {Rule: identifier.RuleNotIdentifierCharacter, Index: 1},
+	} {
+		dst := make([]byte, 1, 16)
+		copy(dst[:16], "xyyyyyyyyyyyyyyy")
+		out, err := identifier.Standard.AppendString(dst, text)
+		if !reflect.DeepEqual(err, error(want)) || len(out) != 1 || string(dst[:16]) != "xyyyyyyyyyyyyyyy" {
+			t.Errorf("%+q: %q, %v, want %v and nothing written", text, out, err, want)
+		}
+		if identifier.Standard.WritableString(text) {
+			t.Errorf("%+q is writable", text)
+		}
+	}
+	octets := []byte("caf\u00e9")
+	given, err1 := identifier.Standard.ParseStringBytes(octets, 0, len(octets))
+	value, err2 := identifier.ParseValueBytes(identifier.Standard, octets, 0, len(octets),
+		func(text string, _, _ int, id string) string { return text + "|" + id })
+	quiet, ok := identifier.Standard.TryParseBytes(octets, 0, len(octets))
+	copy(octets, "XXXX")
+	if err1 != nil || err2 != nil || !ok || given != "caf\u00e9" || value != "caf\u00e9|caf\u00e9" || quiet != "caf\u00e9" {
+		t.Errorf("a read of octets follows the array: %q, %q, %q", given, value, quiet)
+	}
+}
+
+// A form lengthens a run of marks from one mark, which it makes three of, and from a letter after
+// the run, whose form begins with a mark. The text read holds 30 marks in a row or fewer as
+// written, and is read; its identifier is written, and read back as itself, where it holds 30 in a
+// row, and refused for the run at its first mark where it holds more, by the read and the write
+// alike. These are the hub's cases choice-marks-in-a-row.three-marks.1 and .3 and letter-after.1
+// and .2, and the identifiers of them, identifiers-written.choice-marks-in-a-row.13 and .23 and
+// choice-marks-in-a-row.identifier-read.choice-marks-in-a-row.4 and .23.
+func TestARunThatAFormLengthensIsReadAndItsIdentifierJudgedAsWritten(t *testing.T) {
+	nfd := profileOf(t, identifier.ProfileOptions{Normalization: identifier.NFD})
+	nfkc := profileOf(t, identifier.ProfileOptions{Normalization: identifier.NFKC})
+	for _, tc := range []struct {
+		profile    identifier.Profile
+		text       string
+		identifier string
+		refused    bool // Whether the identifier holds more than 30 marks in a row.
+	}{
+		{nfd, "\u0c95" + strings.Repeat("\u0ccb", 10), "\u0c95" + strings.Repeat("\u0cc6\u0cc2\u0cd5", 10), false},
+		{nfd, "\u0c95" + strings.Repeat("\u0ccb", 11), "\u0c95" + strings.Repeat("\u0cc6\u0cc2\u0cd5", 11), true},
+		{nfkc, "\u0e01" + strings.Repeat("\u0e48", 29) + "\u0e33", "\u0e01" + strings.Repeat("\u0e48", 29) + "\u0e4d\u0e32", false},
+		{nfkc, "\u0e01" + strings.Repeat("\u0e48", 30) + "\u0e33", "\u0e01" + strings.Repeat("\u0e48", 30) + "\u0e4d\u0e32", true},
+	} {
+		f, err := identifier.NewFormat(identifier.Options{Profile: tc.profile})
+		must(t, err)
+		id, err := f.Parse(tc.text)
+		if err != nil || id != tc.identifier {
+			t.Errorf("%+q: %+q, %v, want %+q", tc.text, id, err, tc.identifier)
+			continue
+		}
+		again, rerr := f.Parse(id)
+		written, werr := f.AppendString(nil, id)
+		if !tc.refused {
+			if rerr != nil || again != id || werr != nil || string(written) != id {
+				t.Errorf("the identifier %+q: read %+q, %v, written %+q, %v", id, again, rerr, written, werr)
+			}
+			continue
+		}
+		// U+0C95 and U+0E01 are three bytes each: the run's first mark is at byte 3.
+		want := &identifier.LimitError{Limit: identifier.LimitMarksInARow, Bound: 30, Index: 3}
+		if !reflect.DeepEqual(rerr, error(want)) || !reflect.DeepEqual(werr, error(want)) || written != nil ||
+			f.WritableString(id) {
+			t.Errorf("the identifier %+q: read %v, written %+q, %v, want %v", id, rerr, written, werr, want)
+		}
 	}
 }

@@ -52,6 +52,41 @@ func BenchmarkParse(b *testing.B) {
 	}
 }
 
+// BenchmarkTheCountOfARefusedText is the cost of the count that a refusal for a length holds: a
+// text of 8,192 code points, the input ceiling, refused for the greatest length of 2,048, by Parse,
+// which counts the value whole, and by Valid, which counts no further than the bound. Octets that
+// are no UTF-8 have no value, and are refused for their place before any length is counted.
+func BenchmarkTheCountOfARefusedText(b *testing.B) {
+	f, _ := identifier.NewFormat(identifier.Options{MaxLength: new(int64(identifier.UpperMaxLength))})
+	for _, c := range []struct {
+		name, text string
+		count      bool // Whether Parse refuses it for its length.
+	}{
+		{"ASCII", strings.Repeat("a", 8192), true},
+		{"two octets", strings.Repeat("\u00e9", 8192), true},
+		{"three octets", strings.Repeat("\u4e00", 8192), true},
+		{"four octets", strings.Repeat("\U0001D400", 8192), true},
+		{"ill-formed octets", "a" + strings.Repeat("\xe2\x82", 8191), false},
+	} {
+		var ce *identifier.ConstraintError
+		if _, err := f.Parse(c.text); errors.As(err, &ce) != c.count || c.count && ce.Count != 8192 || f.Valid(c.text) {
+			b.Fatalf("%s: %v", c.name, err)
+		}
+		b.Run(c.name+", Parse", func(b *testing.B) {
+			b.ReportAllocs()
+			for range b.N {
+				sinkString, sinkError = f.Parse(c.text)
+			}
+		})
+		b.Run(c.name+", Valid", func(b *testing.B) {
+			b.ReportAllocs()
+			for range b.N {
+				sinkBool = f.Valid(c.text)
+			}
+		})
+	}
+}
+
 func BenchmarkProperties(b *testing.B) {
 	u := identifier.Latest()
 	for _, c := range []struct {

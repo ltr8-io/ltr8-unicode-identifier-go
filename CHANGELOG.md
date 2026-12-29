@@ -6,8 +6,7 @@ same in every port; its patch is this port's own.
 ## Unreleased
 
 The parser becomes a format, which reads and writes an identifier under one set of options, for
-ltr8-io/ltr8-io-standards#99, as the Java port's `IdentifierFormat` does. Against 1.1.0 it removes
-released names; each break is listed here.
+ltr8-io/ltr8-io-standards#99. Against 1.1.0 it removes released names; each break is listed here.
 
 What a caller of 1.1.0 loses:
 
@@ -30,7 +29,8 @@ What it gains:
   error where the read refuses; `ParseString` and its two, which answer the text as given, judged
   as `Parse` judges it, and `TryParseString` and its two; and `Valid`, `ValidRange` and
   `ValidBytes`. An index of a range counts from the start of the text given. A read of octets
-  judges the limits where the octets are.
+  judges the limits where the octets are. A range out of the text panics before any octet is read,
+  and of a `[]byte` past its length, whatever its capacity.
 - `ParseValue`, `ParseValueRange` and `ParseValueBytes`, and a `TryParseValue` of each, with the
   function type `Value`: a value of the caller's, made of the text, the range and the identifier,
   called only once the text is read.
@@ -40,9 +40,10 @@ What it gains:
   marks past 30 is the one exception. A refused write answers the destination as it was.
 - `ReadRefusal` and `WriteRefusal`, interfaces whose methods make the error a refused read or write
   returns, each handed the format: a read's `Syntax`, `Length` and `Limit` the very string the read
-  was given and its range, `Syntax` the value the form made and the index in it, and `Length` the
-  count in code points and the bound; a write's `Syntax` and `Limit` the caller's own string, and
-  `Length` no text. A nil one is the library's errors. A refusal that answers a nil error panics.
+  was given and its range, of octets the array to the range's end as a string, `Syntax` the value
+  the form made and the index in it, and `Length` the count in code points and the bound; a
+  write's `Syntax` and `Limit` the caller's own string, and `Length` no text. A nil one is the
+  library's errors. A refusal that answers a nil error panics.
 
 What it must change:
 
@@ -54,6 +55,10 @@ What it must change:
   `options.lengths.1`, `.11` and `.15` state the refusal, which the Allowed differences of the
   hub's cases let the Go of 1.1.0 read as the default; `options.lengths.12`, of a `MinLength` of
   -1 beside it, both refuse for the `MinLength`.
+- `Parser.MarshalText` answered an error, so that `encoding/json` wrote no parser. A `Format` has
+  no text form: `encoding/json` writes a `*Format` as `{}`, and reads `{}` into a `*Format` field as
+  a new zero `Format`, which panics at its first use. A struct that holds a format is no type to
+  decode untrusted JSON into: a caller decodes the options, and makes the format with `NewFormat`.
 - `ConstraintError.Bound` is an `int64`, and was an `int`. `MinLength()` and `MaxLength()` answer an
   `int64`, and answered an `int`.
 - `ConstraintError` holds `Count`, an `int64` before `Bound`: the value's length in code points,

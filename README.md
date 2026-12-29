@@ -77,7 +77,10 @@ A read of octets judges the input ceiling, the encoding and the run of marks whe
 and copies a range that passes them once, at most 32,768 bytes, to put it in the form: so
 `ValidBytes` and `TryParseBytes` of such a range allocate that copy, where the reads of a string
 allocate nothing. The quiet reads and the checks make no error and call no refusal. A range out of
-the text panics, as `text[from:to]` does.
+the text panics before any octet is read, with a message that names the range and the text's
+length, `identifier: the range [0:9] is out of a text of 2 bytes`. Of a `[]byte` the bound is its
+length and not its capacity: octets past `len` are none the caller passed. A read keeps nothing of
+the array: what it answers is a string of its own.
 
 The reads of a value are functions of the package, since a method of Go 1.26 cannot take a type
 parameter. The `Value` function is handed the text, the range and the identifier, and is called only
@@ -110,20 +113,20 @@ which are, in the order they are judged:
 
 A minor version may add a rule; a caller that matches every rule keeps a default arm.
 
-A byte that is no UTF-8 is refused as a lone surrogate is in the other ports, as
-`NOT_IDENTIFIER_CHARACTER` (or `NOT_START_CHARACTER` at the start), at the first of such bytes and
-before the form is applied. A `*SyntaxError` holds the rule and the index, and no text. The index is
-in bytes of the text the caller passed, and is the start of one of its characters. Where the form
-changed the text, it is the start of the character written whose form holds the character refused:
-a run that the form composes or reorders as one is answered by its start, and a character that the
-form deletes is passed over to the next. A caller that wants the value gives the format a
-`ReadRefusal`, whose `Syntax` is handed it, or makes it with `profile.Normalization().Apply(text)`
-and `profile.Violation` of the result.
-**A position that is none is -1.** A `*SyntaxError` has no field, message or encoding (`%v`, `%+v`,
-`%#v` or `json.Marshal`) that holds a character of the text, so a log of a refusal never writes what
-a user typed. A `Violation`, which `Profile.Violation` and `RestrictedCharacter` answer, holds the
-code point it found as a field and prints none. A refusal of the library's holds nothing of the
-text, the value included.
+A byte that is no UTF-8 is refused as the hub's rules refuse a lone surrogate (its `docs/parser.md`,
+A lone surrogate), as `NOT_IDENTIFIER_CHARACTER` (or `NOT_START_CHARACTER` at the start), at the
+first of such bytes and before the form is applied. A `*SyntaxError` holds the rule and the index,
+and no text. The index is in bytes of the text the caller passed, and is the start of one of its
+characters. Where the form changed the text, it is the start of the character written whose form
+holds the character refused: a run that the form composes or reorders as one is answered by its
+start, and a character that the form deletes is passed over to the next. A caller that wants the
+value gives the format a `ReadRefusal`, whose `Syntax` is handed it, or makes it with
+`profile.Normalization().Apply(text)` and `profile.Violation` of the result. **A position that is
+none is -1.** A `*SyntaxError` has no field, message or encoding (`%v`, `%+v`, `%#v` or
+`json.Marshal`) that holds a character of the text, so a log of a refusal never writes what a user
+typed. A `Violation`, which `Profile.Violation` and `RestrictedCharacter` answer, holds the code
+point it found as a field and prints none. A refusal of the library's holds nothing of the text, the
+value included.
 
 The index of a text that the form changed is found by putting prefixes of the text in the form, and
 not each prefix: a text of n code points is put in the form O(log n) times. A text of 8,192 code
@@ -170,13 +173,14 @@ read or written, then the format that refused, then why:
 | `WriteRefusal.Length(f, constraint, count, bound)` | `AppendString` of a text whose value is outside the lengths | no text: the count and the bound | states the length and the bound |
 | `WriteRefusal.Limit(text, f, limit, bound, index)` | `AppendString` of a text past a limit | the caller's own string | as the read's |
 
-A read of octets hands its refusal the whole array as a new string, made for the call alone, whose
-every byte is the array's, so that an index into it is one into the array. A method is called only
-where a read or a write refuses: never by a `TryParse`, a check, or a read or a write that succeeds.
-Each answers an error and never a value; a nil error panics, and so does a nil `Value` function. The
-library's own errors are what a format of a nil refusal returns, and a caller that answers some
-kinds itself makes the library's for the rest, `&identifier.SyntaxError{Rule: rule, Index: index}`,
-since their fields are exported.
+A read of octets hands its refusal the array up to the range's end as a new string, made for the
+call alone, whose every byte is the array's, so that an index into it is one into the array. Where
+the range starts at 0 and passes the limits, that string is the copy the form was given, and no
+second copy is made. A method is called only where a read or a write refuses: never by a `TryParse`,
+a check, or a read or a write that succeeds. Each answers an error and never a value; a nil error
+panics, and so does a nil `Value` function. The library's own errors are what a format of a nil
+refusal returns, and a caller that answers some kinds itself makes the library's for the rest,
+`&identifier.SyntaxError{Rule: rule, Index: index}`, since their fields are exported.
 
 ```go
 format, _ := identifier.NewFormat(identifier.Options{MaxLength: new(int64(8)),
@@ -243,6 +247,9 @@ Each named value, as `Normalization`, `Rule`, `Version` and `RestrictionLevel`, 
 `MarshalText` and `UnmarshalText`, and `encoding/json` writes it as its name. A `Profile` and a
 `ConfusableScope` hold no exported field, so each has a `MarshalText` that returns `ErrNoText`,
 which keeps `encoding/json` from writing `{}`. A `Format` has no text form: it is made of options.
+So `encoding/json` writes a `*Format` as `{}`, and reads `{}` into a `*Format` field as a new zero
+`Format`, which panics at its first use. A struct that holds a format is no type to decode
+untrusted JSON into; a caller keeps the options it decodes, and makes the format with `NewFormat`.
 `UnmarshalText` refuses a text of more than the default length, 256 bytes. A `Unicode` is written as
 its version, by value or by pointer.
 
@@ -270,7 +277,7 @@ What turns on Unicode follows the Go that builds the program, and no version is 
 `HostVersion()` says which Unicode that is. A character a Go of 15.0 does not assign has no
 property: it is not an identifier character, and a refusal of it does not claim it is invalid in
 18.0. U+200C and U+200D are no `XID_Continue` on a Go of 15.0, so the joiner contexts of UTS #39,
-Section 3.1.1.1, admit nothing there: the 107 cases of the suite that need them are skipped on 1.26
+Section 3.1.1.1, admit nothing there: the 110 cases of the suite that need them are skipped on 1.26
 and run on 1.27.
 
 ## Lengths
@@ -409,6 +416,22 @@ allocates is 1.52 MB, by U+FDFA under NFKC, 62 times its bytes in 13 allocations
 its bytes is U+1F82 and 30 of U+0344 under NFKC_CASEFOLD, 1.33 MB for 16,649 bytes, 80 times, in 288
 allocations. `TestNoQuestionCostsMoreThanItsText` holds both to 100 times.
 
+A refusal for a length holds the count of the value's code points, which `Parse` counts whole once
+the value is refused, and `Valid` counts no further than the bound. Its cost is the difference
+between the two, over a text of 8,192 code points refused for a `MaxLength` of 2,048, the best of
+five runs of `BenchmarkTheCountOfARefusedText` on the same machine:
+
+| Text of 8,192 code points | `Parse`, which counts | `Valid`, which does not | Allocated by `Parse` |
+|---|---:|---:|---|
+| ASCII | 8.0 us | 6.5 us | the 24 B of the error |
+| U+00E9, two octets | 162 us | 151 us | the 24 B of the error |
+| U+4E00, three octets | 255 us | 242 us | the 24 B of the error |
+| U+1D400, four octets | 311 us | 298 us | the 24 B of the error |
+| "a" and 8,191 of `E2 82`, octets that are no UTF-8 | 30 us | 28 us | 40 B in two allocations; no count, since the text is refused at byte 1 before its form |
+
+So the count costs about 0.2 ns a code point of ASCII and 1 to 2 ns of the others, against the form
+of the text, which costs the rest. Octets that are no UTF-8 have no value and are never counted.
+
 The scan that finds a run costs about 1.5 us over 8,192 letters of ASCII, which the table's
 fourth column holds, and up to a fifth more over 2,048 characters of Han.
 
@@ -448,7 +471,8 @@ functions and methods once:
 ## Choices that the documents left to this port
 
 - A length of `Options` is an `*int64`, nil where it is not set, so that a `MaxLength` of 0 is a
-  length a caller set, which `NewFormat` refuses as the other ports' builders do.
+  length a caller set, which `NewFormat` refuses, as the hub's cases `options.lengths.1`, `.11` and
+  `.15` state.
 - The zero `Format` panics in every method, so that no format is used that `NewFormat` did not make.
 - A format has two reads of a `string`'s shape, `Parse` of the identifier and `ParseString` of the
   text as given, and one write, `AppendString`: an identifier is a text, and is written as one.
@@ -465,6 +489,19 @@ functions and methods once:
 - NFKC_CASEFOLD and the forms of a text that is no UTF-8 are not idempotent where removing a
   character joins the bytes either side of it into one. A skeleton is not idempotent in some
   versions, such as U+FE81 on 15.0.
+
+## Origin
+
+The library is written from the documents of its hub,
+[ltr8-io/ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier):
+`docs/answers.md`, what each question answers; `docs/parser.md`, what a parser of identifiers reads
+and refuses; `docs/surface.md`, each question's name; and `docs/differences.md`, where a port
+answers otherwise on purpose. Its tables are generated from the hub's `ucd/` directory, and its
+format is held to the hub's stated cases, `conformance/cases/`, at the commit that
+`scripts/fetch-references.sh` pins. The standards are
+[UAX #31](https://www.unicode.org/reports/tr31/),
+[UAX #15](https://www.unicode.org/reports/tr15/) and
+[UTS #39](https://www.unicode.org/reports/tr39/), and the Unicode Standard's chapter 3 for the folds.
 
 ## Requirements
 

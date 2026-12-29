@@ -143,11 +143,17 @@ func (heldWrite) Limit(string, *identifier.Format, identifier.Limit, int64, int)
 
 // A read of octets judges the limits where the octets are, and copies a range that passes them
 // once, to the string that it puts in the form and answers: one allocation, of a read and of a
-// check alike. A refusal of the library's is its error, and one more.
+// check alike. A refusal of the library's is its error, and one more. A caller's refusal is handed
+// the array to the range's end as a string: the copy of the range where the range starts at 0 and
+// passed the limits, and one more copy otherwise.
 func TestAReadOfOctetsCopiesTheRangeOnce(t *testing.T) {
 	f := identifier.Standard
+	held, err := identifier.NewFormat(identifier.Options{ReadRefusal: heldRefusal{}})
+	must(t, err)
 	octets := []byte("xx" + strings.Repeat("caf\u00e9", 20) + "yy")
 	refused := []byte("xx1abcyy")
+	whole, marks := []byte("na!me"), []byte("a"+strings.Repeat("\u0301", 31))
+	length := func(_ string, from, to int, _ string) int { return to - from }
 	for _, tc := range []struct {
 		name string
 		f    func()
@@ -157,6 +163,18 @@ func TestAReadOfOctetsCopiesTheRangeOnce(t *testing.T) {
 		{"ValidBytes", func() { sinkBool = f.ValidBytes(octets, 2, len(octets)-2) }, 1},
 		{"ParseStringBytes", func() { sinkString, sinkError = f.ParseStringBytes(octets, 2, len(octets)-2) }, 1},
 		{"ParseBytes of a text refused", func() { sinkString, sinkError = f.ParseBytes(refused, 2, 6) }, 2},
+		{"ParseBytes of a whole array refused, a caller's refusal", func() {
+			sinkString, sinkError = held.ParseBytes(whole, 0, len(whole))
+		}, 1},
+		{"ParseBytes of a range refused, a caller's refusal", func() {
+			sinkString, sinkError = held.ParseBytes(refused, 2, 6)
+		}, 2},
+		{"ParseValueBytes of a whole array refused, a caller's refusal", func() {
+			sinkInt, sinkError = identifier.ParseValueBytes(held, whole, 0, len(whole), length)
+		}, 1},
+		{"ParseBytes of a run of marks, a caller's refusal", func() {
+			sinkString, sinkError = held.ParseBytes(marks, 0, len(marks))
+		}, 1},
 	} {
 		if got := allocs(tc.f); got != tc.want {
 			t.Errorf("%s: %.1f allocations, want %.0f", tc.name, got, tc.want)
