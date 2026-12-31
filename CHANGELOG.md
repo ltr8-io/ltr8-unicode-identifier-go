@@ -3,7 +3,7 @@
 What each version of `ltr8.io/unicode-identifier` changed. Its `MAJOR.MINOR` is the project's, the
 same in every port; its patch is this port's own.
 
-## Unreleased
+## 1.2.0 - YYYY-MM-DD
 
 The parser becomes a format, which reads and writes an identifier under one set of options, for
 ltr8-io/ltr8-io-standards#99. The suite's pin moves to ltr8-io/ltr8-unicode-identifier at

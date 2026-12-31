@@ -16,7 +16,7 @@ import identifier "ltr8.io/unicode-identifier"
 ```
 
 ```
-go get ltr8.io/unicode-identifier@v1.1.0
+go get ltr8.io/unicode-identifier@v1.2.0
 ```
 
 ## Use
